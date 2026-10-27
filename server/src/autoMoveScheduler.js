@@ -72,13 +72,15 @@ export function findMovableEvents(events, calendars, now) {
 }
 
 /**
- * Bezette intervallen in één agenda op één dag. Gebruikt, net als de gewone
+ * Bezette intervallen van ALLE zichtbare agenda's op één dag: een automatisch
+ * verplaatste afspraak komt nooit tijdens een andere afspraak terecht (dubbel
+ * inplannen doe je alleen zelf, bewust). Gebruikt, net als de gewone
  * ophaalronde (calendarService.js), zowel een lege zoekterm als een spatie en
  * voegt die samen, want elk van beide mist afzonderlijk structureel afspraken.
  * Hele-dag-items tellen niet mee als bezet, anders zou een verjaardag de hele
  * dag "vol" maken.
  */
-async function fetchBusyIntervalsForDay(calendarId, day) {
+async function fetchBusyIntervalsForDay(calendarIds, day) {
   const when = localDate(day);
   const byId = new Map();
   for (const query of ['', ' ']) {
@@ -87,14 +89,14 @@ async function fetchBusyIntervalsForDay(calendarId, day) {
     for (const item of items) byId.set(item.id, item);
   }
   return Array.from(byId.values())
-    .filter((item) => item.calendarId === calendarId)
+    .filter((item) => calendarIds.has(item.calendarId))
     .map((item) => normalizeCalendarItem(item, new Map()))
     .filter((item) => !item.isAllDay)
     .map((item) => ({ start: new Date(item.start), end: new Date(item.end) }));
 }
 
 /** Zoekt vanaf `fromDay` de eerste werkdag met een vrije plek (maximaal `freeSlotMaxDaysAhead` werkdagen). */
-export async function findSlotForEvent(calendarId, fromDay, durationMs) {
+export async function findSlotForEvent(calendarIds, fromDay, durationMs) {
   let checked = 0;
   for (let i = 0; checked < config.freeSlotMaxDaysAhead && i < config.freeSlotMaxDaysAhead * 3; i += 1) {
     const day = addDays(fromDay, i);
@@ -104,7 +106,7 @@ export async function findSlotForEvent(calendarId, fromDay, durationMs) {
     windowStart.setHours(config.freeSlotWindowStartHour, 0, 0, 0);
     const windowEnd = new Date(day);
     windowEnd.setHours(config.freeSlotWindowEndHour, 0, 0, 0);
-    const busy = await fetchBusyIntervalsForDay(calendarId, day);
+    const busy = await fetchBusyIntervalsForDay(calendarIds, day);
     const slotStart = findFreeSlot(busy, windowStart, windowEnd, durationMs);
     if (slotStart) return slotStart;
   }
@@ -127,6 +129,7 @@ export async function runAutoMove(now = new Date()) {
   let moved = 0;
   try {
     const { events, calendars } = getState();
+    const visibleCalendarIds = new Set(calendars.map((c) => c.id));
     const candidates = findMovableEvents(events, calendars, now).filter((event) => {
       const failedAt = lastFailureAt.get(event.id);
       if (failedAt && now.getTime() - failedAt < RETRY_AFTER_MS) return false;
@@ -140,7 +143,7 @@ export async function runAutoMove(now = new Date()) {
       try {
         const durationMs = new Date(event.end).getTime() - new Date(event.start).getTime();
         const fromDay = addDays(startOfDay(new Date(event.start)), 1);
-        const slotStart = await findSlotForEvent(event.calendarId, fromDay, durationMs);
+        const slotStart = await findSlotForEvent(visibleCalendarIds, fromDay, durationMs);
         if (!slotStart) {
           lastFailureAt.set(event.id, now.getTime());
           console.error(

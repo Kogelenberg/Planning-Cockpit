@@ -59,19 +59,36 @@ export function classifyDurationMinutes(title, config) {
 }
 
 /**
- * Of een afspraak meetelt als "bezet" bij het conflictcheck voor nieuwe
- * afspraken: alleen een gesprek dat aan de titel te herkennen is als teams-
- * gesprek/interview/acq/bezoek (longCallKeywords + autoCompanionKeywords).
- * Een gewoon belletje (type 'call') telt hier expliciet NIET meer als bezet —
- * calls van 15 minuten mogen elkaar overlappen, alleen niet over een
- * interview/acq/bezoek heen gepland worden. Een hele dag durend item telt
- * nooit als bezet in deze zin.
+ * Of een afspraak meetelt als "bezet" bij het conflictcheck voor nieuwe of
+ * verzette afspraken: alleen een vaste afspraak met iemand anders die aan de
+ * titel te herkennen is als teams-gesprek/interview/acq/bezoek
+ * (longCallKeywords + autoCompanionKeywords). Al het andere — een belletje,
+ * een "search" of ander werk dat je zelf thuis doet — mag je dubbel inplannen,
+ * zodat je er zelf een belletje tussendoor kunt zetten. Ook de hulp-blokken
+ * die de cockpit zelf aanmaakt ("Uitwerken interview, acq", "Voorbereiden en
+ * link Teams sturen", "Terugbellen ...") tellen niet als bezet, al staat er
+ * een van die trefwoorden in hun titel. Een hele dag durend item telt nooit
+ * als bezet.
  */
 export function isBusyBlockingEvent(event, config) {
   if (!event || event.isAllDay) return false;
-  const normalizedTitle = (event.title || '').toLowerCase();
+  if (isGeneratedBlockTitle(event.title, config)) return false;
+  const bare = stripLeadingMarks(event.title, config).toLowerCase();
   const blockingKeywords = [...config.longCallKeywords, ...(config.autoCompanionKeywords || [])];
-  return blockingKeywords.some((keyword) => matchesKeyword(normalizedTitle, keyword));
+  return blockingKeywords.some((keyword) => matchesKeyword(bare, keyword));
+}
+
+/**
+ * Of de titel van een hulp-blok is dat de cockpit zelf aanmaakt ("Uitwerken
+ * ...", "Voorbereiden en link Teams sturen", "Terugbellen ..."). Zulke titels
+ * bevatten vaak een trefwoord als "interview" of "acq", maar zijn zelf nooit
+ * een vaste afspraak en nooit een aanleiding voor nieuwe hulp-blokken.
+ */
+export function isGeneratedBlockTitle(title, config) {
+  const bare = stripLeadingMarks(title, config).toLowerCase();
+  return [config.followUpTitlePrefix, config.prepReminderTitle, config.followUpCallTitle].some((prefix) =>
+    bare.startsWith(prefix.toLowerCase())
+  );
 }
 
 /** Titel zonder het afvink-teken ("✓ Call met Anne" -> "Call met Anne"). */

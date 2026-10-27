@@ -15,6 +15,7 @@ import { modifyCalendarItem, createCalendarItem } from './mcpClient.js';
 import { formatWhenRange, isoDateTime } from './whenFormat.js';
 import { classifyEvent, classifyDurationMinutes, isBusyBlockingEvent, withDoneMark, stripMovedMark } from './classify.js';
 import { pollOnce } from './sync.js';
+import { suggestSlot } from './slotSuggestion.js';
 import { addClient, removeClient, broadcast } from './sse.js';
 
 const webDist = path.resolve(import.meta.dirname, '..', '..', 'web', 'dist');
@@ -53,12 +54,12 @@ function formatTimeRange(start, end) {
 }
 
 /**
- * Zoekt een bestaand, "bezet" item (zie classify.js: isBusyBlockingEvent —
- * belletjes, videogesprekken, teams-gesprek/interview/acq) dat overlapt met
- * het opgegeven tijdvak. `excludeId` sluit de afspraak die je zelf aan het
- * verzetten bent uit, anders zou die altijd met zichzelf conflicteren.
- * Gebruikt bij zowel het aanmaken als het verzetten van een afspraak, zodat
- * er nooit iets nieuws bovenop een lopend belletje/gesprek gepland wordt.
+ * Zoekt een bestaande vaste afspraak (zie classify.js: isBusyBlockingEvent —
+ * teams-gesprek, interview, acq, bezoek) die overlapt met het opgegeven
+ * tijdvak. Alles daarbuiten mag je zelf dubbel inplannen. `excludeId` sluit de
+ * afspraak die je zelf aan het verzetten bent uit, anders zou die altijd met
+ * zichzelf conflicteren. Gebruikt bij zowel het aanmaken als het verzetten van
+ * een afspraak.
  */
 function findBlockingConflict({ start, end, excludeId }) {
   return (
@@ -213,10 +214,25 @@ export function createApp() {
     res.json(getState());
   });
 
-  // Standaardduur voor de tijdbalk in het "+"-scherm, op basis van de titel.
-  app.get('/api/default-duration', (req, res) => {
+  // Hulp voor het "+"-scherm: de standaardduur voor deze titel, en — bij een
+  // call (bellen, peptalk, ...) zonder opgegeven tijd — het eerste vrije moment,
+  // zodat je zelf geen tijd hoeft te kiezen. `day` (YYYY-MM-DD) en `part`
+  // (morning/afternoon) sturen de zoektocht als je "morgen", "ochtend" of
+  // "middag" typte.
+  app.get('/api/new-event-hint', (req, res) => {
     const title = typeof req.query.title === 'string' ? req.query.title : '';
-    res.json({ durationMinutes: defaultDurationMinutes(title) });
+    const durationMinutes = defaultDurationMinutes(title);
+    const isCall = classifyEvent(title, undefined, config) === 'call';
+
+    let start = null;
+    if (isCall && title.trim()) {
+      const dayMatch = typeof req.query.day === 'string' ? req.query.day.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+      const day = dayMatch ? new Date(Number(dayMatch[1]), Number(dayMatch[2]) - 1, Number(dayMatch[3])) : null;
+      const part = req.query.part === 'morning' || req.query.part === 'afternoon' ? req.query.part : null;
+      const slot = suggestSlot({ events: getState().events, durationMinutes, day, part });
+      start = slot ? slot.toISOString() : null;
+    }
+    res.json({ durationMinutes, isCall, start });
   });
 
   // Zet de afspraak terug naar zijn oorspronkelijke tijd — ook dit is een

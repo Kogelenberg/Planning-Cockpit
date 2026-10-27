@@ -92,7 +92,14 @@ De "+"-knop rechtsboven opent een scherm met:
 
 - een tekstveld voor de titel. Typ je er een tijd bij ("call met Lars om
   17:00", "koffie morgen om 10 uur"), dan wordt de dag en tijd hieronder
-  vanzelf ingevuld;
+  vanzelf ingevuld. **Typ je bij een call (bellen, peptalk, ...) geen tijd, dan
+  plant de cockpit zelf het eerste vrije kwartier in** (vandaag vanaf het
+  eerstvolgende kwartier, anders de volgende werkdag; `server/src/slotSuggestion.js`,
+  endpoint `/api/new-event-hint`). Met "ochtend" (08–12) of "middag" (12–18) en/of
+  "vandaag"/"morgen" erbij stuur je dat ("call Lars morgen ochtend"). Het voorstel
+  zet nooit iets tijdens een andere afspraak en blijft aan te passen met de
+  kalender en de balk; heb je zelf al een dag of tijd aangeklikt, dan laat de
+  cockpit dat staan;
 - een **kalender** waar je op de dag klikt (geen datum typen), met
   Vandaag/Morgen-knoppen;
 - een **tijdbalk "van – tot"** in stappen van 5 minuten: klik ergens op de balk
@@ -177,7 +184,7 @@ iets echt verwijdert uit Fantastical.
 
 De vrije-plek-zoeker (`server/src/freeSlotFinder.js`) kijkt alleen binnen
 `freeSlotWindowStartHour`–`freeSlotWindowEndHour` (standaard 8–18 uur). Hele-dag-
-items (bv. een verjaardag) tellen niet als bezet. Er wordt nooit een afspraak
+items (bv. een verjaardag) tellen niet als bezet; alle zichtbare agenda's wel. Er wordt nooit een afspraak
 "ergens maar" neergezet buiten dat venster.
 
 ## Automatische hulp-afspraken bij interview/acq/bezoek/eerste gesprek
@@ -219,11 +226,16 @@ het aanmaken altijd expliciet de titel opnieuw meegegeven aan
 `modifyCalendarItem`, niet alleen de tijd — anders kan een kandidaatnaam die
 toevallig op een maand lijkt (Jan, Mei, Juni, Aug, ...) verloren gaan.
 
-**Conflictcheck aangepast**: gewone belletjes (15 min, `config.callKeywords`)
-blokkeren elkaar niet meer — die mogen overlappen. Alleen interview/acq/bezoek/
-teams-gesprek blijven "bezet": een nieuwe afspraak (ook een call) die daar
-overheen gepland zou worden, wordt geweigerd (409, zie `isBusyBlockingEvent`
-in `classify.js`).
+**Conflictcheck**: alleen een vaste afspraak met iemand anders — titel met
+interview, acq, bezoek of teams-gesprek — houdt een nieuwe of verzette afspraak
+tegen (409, zie `isBusyBlockingEvent` in `classify.js`). Al het andere mag je zelf
+dubbel inplannen: een call tijdens een "search" of ander werk dat je thuis doet,
+of tijdens een belletje. De hulp-blokken van de cockpit zelf ("Uitwerken
+interview, acq", "Voorbereiden en link Teams sturen", "Terugbellen ...") tellen
+ook niet als bezet, al staat er een van die woorden in hun titel. Alleen jij
+plant dubbel: het automatisch verplaatsen (zie "Afvinken en automatisch
+verplaatsen") zet een afspraak nooit tijdens een andere afspraak, in welke
+zichtbare agenda dan ook.
 
 ## Notities en "verzet deze afspraak"
 

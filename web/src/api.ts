@@ -114,13 +114,31 @@ export async function setEventDone(eventId: string, done: boolean): Promise<Acti
   return toResult(res);
 }
 
-/** Standaardduur (minuten) voor een nieuwe afspraak met deze titel, bepaald door de server. */
-export async function fetchDefaultDuration(title: string): Promise<number | null> {
+export interface NewEventHint {
+  durationMinutes: number;
+  isCall: boolean;
+  start: string | null; // eerste vrije moment (ISO) — alleen voor een call zonder opgegeven tijd
+}
+
+/**
+ * Hulp voor het "+"-scherm, bepaald door de server: de standaardduur voor deze
+ * titel en — bij een call — het eerste vrije moment. `day` (YYYY-MM-DD) en
+ * `part` (morning/afternoon) sturen de zoektocht.
+ */
+export async function fetchNewEventHint(params: {
+  title: string;
+  day?: string;
+  part?: 'morning' | 'afternoon';
+}): Promise<NewEventHint | null> {
   try {
-    const res = await fetch(`/api/default-duration?title=${encodeURIComponent(title)}`);
+    const query = new URLSearchParams({ title: params.title });
+    if (params.day) query.set('day', params.day);
+    if (params.part) query.set('part', params.part);
+    const res = await fetch(`/api/new-event-hint?${query.toString()}`);
     if (!res.ok) return null;
     const data = await res.json();
-    return typeof data.durationMinutes === 'number' ? data.durationMinutes : null;
+    if (typeof data.durationMinutes !== 'number') return null;
+    return { durationMinutes: data.durationMinutes, isCall: Boolean(data.isCall), start: data.start ?? null };
   } catch {
     return null;
   }

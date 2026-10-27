@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { getState } from './eventStore.js';
-import { matchesKeyword, isDoneTitle, withDoneMark } from './classify.js';
+import { matchesKeyword, isDoneTitle, withDoneMark, isGeneratedBlockTitle } from './classify.js';
 import { createCalendarItem, modifyCalendarItem } from './mcpClient.js';
 import { formatWhenRange, isoDateTime } from './whenFormat.js';
 import {
@@ -105,7 +105,7 @@ async function createExactBlock({ title, start, end, calendarId }) {
 export async function runCompanionScheduler(events) {
   loadCompanionState();
 
-  const relevant = events.filter((e) => !e.isAllDay && !isGeneratedId(e.id));
+  const relevant = events.filter((e) => !e.isAllDay && !isGeneratedId(e.id) && !isGeneratedBlockTitle(e.title, config));
   const dayGroups = new Map();
 
   for (const event of relevant) {

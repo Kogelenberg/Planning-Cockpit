@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { CalendarEvent } from '../types';
 import { saveNote, rescheduleEvent, clearReschedule } from '../api';
 import { formatTime } from '../dateUtils';
-import { dateAtMinutes, displayTitle, formatDuration, formatMinutes, isDone, minutesOfDay, startOfDay } from '../eventUtils';
+import { addDays, dateAtMinutes, displayTitle, formatMinutes, isDone, minutesOfDay, startOfDay } from '../eventUtils';
 import { parseRescheduleInstruction } from '../rescheduleParser';
 import { TypeBadge } from './TypeBadge';
 import { DatePicker } from './DatePicker';
-import { TimeRangeSlider } from './TimeRangeSlider';
+import { StartTimeInput } from './StartTimeInput';
 import { DoneCheck } from './DoneCheck';
 
 const dayTimeFormatter = new Intl.DateTimeFormat('nl-NL', {
@@ -45,15 +45,11 @@ const DAY_PRESETS: { label: string; days: number }[] = [
 interface PickedSlot {
   day: Date;
   startMin: number;
-  endMin: number;
 }
 
 function slotFromEvent(event: CalendarEvent): PickedSlot {
   const start = new Date(event.start);
-  const end = new Date(event.end);
-  const startMin = minutesOfDay(start);
-  const durationMin = Math.max(5, Math.round((end.getTime() - start.getTime()) / 60000));
-  return { day: startOfDay(start), startMin, endMin: Math.min(24 * 60, startMin + durationMin) };
+  return { day: startOfDay(start), startMin: minutesOfDay(start) };
 }
 
 export function DetailPanel({
@@ -138,9 +134,11 @@ export function DetailPanel({
     runReschedule(target, `${deltaMinutes} min vertraagd`);
   }
 
+  // Morgen/Overmorgen slaan direct op (anders dan een dag in de kalender
+  // kiezen): echt morgen/overmorgen vanaf vandaag, op de getypte begintijd.
   function handleDayPreset(label: string, days: number) {
-    const target = new Date(event!.start);
-    target.setDate(target.getDate() + days);
+    if (!picked) return;
+    const target = dateAtMinutes(addDays(startOfDay(now), days), picked.startMin);
     runReschedule(target, `${label.toLowerCase()} verzet`);
   }
 
@@ -151,7 +149,7 @@ export function DetailPanel({
       setMessage('Deze tijd ligt al in het verleden — kies een tijd vanaf nu.');
       return;
     }
-    runReschedule(target, 'Handmatig verzet', picked.endMin - picked.startMin);
+    runReschedule(target, 'Handmatig verzet');
   }
 
   async function handleUndo() {
@@ -250,21 +248,25 @@ export function DetailPanel({
                 </button>
               ))}
             </div>
+            <label className="detail-label" htmlFor="reschedule-start">
+              Begintijd
+            </label>
+            <StartTimeInput
+              id="reschedule-start"
+              value={picked.startMin}
+              onChange={(startMin) => setPicked({ ...picked, startMin })}
+              disabled={isSaving}
+            />
+            <p className="detail-hint">Typ de tijd, bijvoorbeeld 14:30. De duur van de afspraak blijft gelijk.</p>
             <DatePicker
               value={picked.day}
               minDate={startOfDay(now)}
               onChange={(day) => setPicked({ ...picked, day })}
               disabled={isSaving}
-            />
-            <TimeRangeSlider
-              startMin={picked.startMin}
-              endMin={picked.endMin}
-              onChange={(startMin, endMin) => setPicked({ ...picked, startMin, endMin })}
-              disabled={isSaving}
+              hideQuick
             />
             <button className="reschedule-custom-submit" onClick={handlePickedSubmit} disabled={isSaving}>
-              Zet op {pickedDayFormatter.format(picked.day)}, {formatMinutes(picked.startMin)}–{formatMinutes(picked.endMin)} (
-              {formatDuration(picked.endMin - picked.startMin)})
+              Zet op {pickedDayFormatter.format(picked.day)} om {formatMinutes(picked.startMin)}
             </button>
             {isSaving && <p className="detail-auto-message">Bezig met wijzigen in Fantastical...</p>}
             {message && <p className="detail-auto-message">{message}</p>}

@@ -3,7 +3,7 @@ import { createEvent, fetchNewEventHint } from '../api';
 import { parseNewEventInput } from '../createEventParser';
 import { addDays, dateAtMinutes, formatDuration, formatMinutes, minutesOfDay, startOfDay } from '../eventUtils';
 import { DatePicker } from './DatePicker';
-import { TimeRangeSlider } from './TimeRangeSlider';
+import { StartTimeInput } from './StartTimeInput';
 
 const STEP = 5;
 const END_OF_DAY = 24 * 60;
@@ -88,10 +88,10 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
   const [wishes, setWishes] = useState<{ day?: Date; part?: Part; hasTime: boolean }>({ hasTime: false });
   const [day, setDay] = useState(initial.day);
   const [startMin, setStartMin] = useState(initial.startMin);
-  const [endMin, setEndMin] = useState(initial.startMin + 60);
-  const [defaultDuration, setDefaultDuration] = useState(60);
+  // De duur komt altijd automatisch van de titel (bellen = kwartier, enz.);
+  // je typt alleen een begintijd.
+  const [duration, setDuration] = useState(60);
   const [slotTouched, setSlotTouched] = useState(false);
-  const [durationTouched, setDurationTouched] = useState(false);
   const [autoPlanned, setAutoPlanned] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
   const [submitRequested, setSubmitRequested] = useState(false);
@@ -100,8 +100,8 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
 
   // De effecten hieronder draaien met een korte vertraging; die lezen de
   // actuele waarden hier uit i.p.v. uit een verouderde closure.
-  const latest = useRef({ startMin, endMin, slotTouched, durationTouched });
-  latest.current = { startMin, endMin, slotTouched, durationTouched };
+  const latest = useRef({ slotTouched });
+  latest.current = { slotTouched };
 
   const wishedDayKey = wishes.day ? dayKey(wishes.day) : '';
 
@@ -123,19 +123,14 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
       if (cancelled) return;
       setIsResolving(false);
       if (!hint) return;
-      setDefaultDuration(hint.durationMinutes);
-      const current = latest.current;
-      const duration = current.durationTouched ? current.endMin - current.startMin : hint.durationMinutes;
-      if (hint.isCall && hint.start && !wishes.hasTime && !current.slotTouched) {
+      setDuration(hint.durationMinutes);
+      if (hint.isCall && hint.start && !wishes.hasTime && !latest.current.slotTouched) {
         const slot = new Date(hint.start);
-        const slotStart = minutesOfDay(slot);
         setDay(startOfDay(slot));
-        setStartMin(slotStart);
-        setEndMin(Math.min(END_OF_DAY, slotStart + duration));
+        setStartMin(minutesOfDay(slot));
         setAutoPlanned(true);
       } else {
         setAutoPlanned(false);
-        if (!current.durationTouched) setEndMin(Math.min(END_OF_DAY, current.startMin + hint.durationMinutes));
       }
     }, 250);
     return () => {
@@ -151,11 +146,7 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
     setTitle(interpreted.title);
     setWishes({ day: interpreted.day, part: interpreted.part, hasTime: interpreted.hasTime });
     if (interpreted.day) setDay(interpreted.day);
-    if (interpreted.startMin !== undefined) {
-      const duration = durationTouched ? endMin - startMin : defaultDuration;
-      setStartMin(interpreted.startMin);
-      setEndMin(Math.min(END_OF_DAY, interpreted.startMin + duration));
-    }
+    if (interpreted.startMin !== undefined) setStartMin(interpreted.startMin);
   }
 
   function handleDayChange(next: Date) {
@@ -165,16 +156,15 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
     setMessage(null);
   }
 
-  function handleRangeChange(nextStart: number, nextEnd: number) {
-    if (nextEnd - nextStart !== endMin - startMin) setDurationTouched(true);
-    setStartMin(nextStart);
-    setEndMin(nextEnd);
+  function handleStartChange(next: number) {
+    setStartMin(next);
     setSlotTouched(true);
     setAutoPlanned(false);
     setMessage(null);
   }
 
   const start = dateAtMinutes(day, startMin);
+  const endMin = Math.min(END_OF_DAY, startMin + duration);
   const canSubmit = title.length > 0 && !isSaving && !isResolving;
 
   async function submit() {
@@ -253,8 +243,11 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
         </div>
 
         <div className="detail-section">
-          <span className="detail-label">Van – tot</span>
-          <TimeRangeSlider startMin={startMin} endMin={endMin} onChange={handleRangeChange} disabled={isSaving} />
+          <label className="detail-label" htmlFor="add-event-start">
+            Begintijd
+          </label>
+          <StartTimeInput id="add-event-start" value={startMin} onChange={handleStartChange} disabled={isSaving} />
+          <p className="detail-hint">Typ de tijd, bijvoorbeeld 14:30. De duur ({formatDuration(duration)}) volgt vanzelf.</p>
         </div>
 
         <div className="detail-section">

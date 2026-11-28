@@ -22,11 +22,14 @@ export function DatePicker({
   minDate,
   onChange,
   disabled,
+  hideQuick,
 }: {
   value: Date;
   minDate: Date;
   onChange: (day: Date) => void;
   disabled?: boolean;
+  /** Verberg de snelknoppen (bv. als de pagina zelf knoppen heeft die direct opslaan). */
+  hideQuick?: boolean;
 }) {
   const [viewMonth, setViewMonth] = useState(() => firstOfMonth(value));
 
@@ -37,6 +40,7 @@ export function DatePicker({
   const today = startOfDay(new Date());
   const min = startOfDay(minDate);
   const tomorrow = addDays(today, 1);
+  const dayAfterTomorrow = addDays(today, 2);
 
   const leadingBlanks = (viewMonth.getDay() + 6) % 7;
   const daysInMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0).getDate();
@@ -50,6 +54,7 @@ export function DatePicker({
 
   return (
     <div className="datepicker">
+      {!hideQuick && (
       <div className="datepicker-quick">
         <button
           type="button"
@@ -67,7 +72,16 @@ export function DatePicker({
         >
           Morgen
         </button>
+        <button
+          type="button"
+          className="reschedule-chip"
+          disabled={disabled || dayAfterTomorrow < min}
+          onClick={() => onChange(dayAfterTomorrow)}
+        >
+          Overmorgen
+        </button>
       </div>
+      )}
       <div className="datepicker-header">
         <button
           type="button"

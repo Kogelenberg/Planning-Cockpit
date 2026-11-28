@@ -1230,112 +1230,27 @@ button {
 
 /* ---------- Tijdbalk (van - tot) ---------- */
 
-.timerange {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  user-select: none;
-}
-
-.timerange.is-disabled {
-  opacity: 0.6;
-}
-
-.timerange-readout {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.timerange-times {
-  font-size: 22px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-.timerange-duration {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.timerange-track {
-  position: relative;
-  height: 44px;
-  margin: 0 16px;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.timerange-rail {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 8px;
-  margin-top: -4px;
-  border-radius: 999px;
-  background: var(--surface-strong);
-  border: 1px solid var(--border);
-}
-
-.timerange-bar {
-  position: absolute;
-  top: 50%;
-  height: 16px;
-  margin-top: -8px;
-  min-width: 6px;
-  border-radius: 6px;
-  background: var(--accent);
-  cursor: grab;
-}
-
-.timerange-bar:active {
-  cursor: grabbing;
-}
-
-.timerange-handle {
-  position: absolute;
-  top: 50%;
-  width: 16px;
-  height: 30px;
-  margin-top: -15px;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface), var(--shadow-sm);
-  cursor: ew-resize;
-}
-
-/* De begingreep zit links van de beginstreep en de eindgreep rechts van de
-   eindstreep, zodat ze ook bij een blok van maar 15 minuten niet over elkaar
-   heen vallen. */
-.timerange-handle-start {
-  transform: translateX(-100%);
-  border-radius: 8px 3px 3px 8px;
-}
-
-.timerange-handle-end {
-  border-radius: 3px 8px 8px 3px;
-}
-
-.timerange-handle:focus-visible {
-  outline: 3px solid var(--accent-soft-strong);
-  outline-offset: 2px;
-}
-
-.timerange-scale {
-  position: relative;
-  height: 14px;
-  margin: 0 16px;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.timerange-scale span {
-  position: absolute;
-  transform: translateX(-50%);
-}
-
 .add-event-summary {
   margin: 0;
+}
+
+.start-time-input {
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  width: 120px;
+}
+
+.start-time-input:focus {
+  outline: none;
+  border-color: var(--accent-soft-strong);
+}
+
+.start-time-input.is-invalid {
+  border-color: #dc2626;
 }

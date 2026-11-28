@@ -36,6 +36,12 @@ const PRESETS: { label: string; deltaMinutes: number }[] = [
   { label: '5 uur', deltaMinutes: 300 },
 ];
 
+// Zelfde kloktijd, een of twee dagen later — één klik, zonder tekst te typen.
+const DAY_PRESETS: { label: string; days: number }[] = [
+  { label: 'Morgen', days: 1 },
+  { label: 'Overmorgen', days: 2 },
+];
+
 interface PickedSlot {
   day: Date;
   startMin: number;
@@ -132,6 +138,12 @@ export function DetailPanel({
     runReschedule(target, `${deltaMinutes} min vertraagd`);
   }
 
+  function handleDayPreset(label: string, days: number) {
+    const target = new Date(event!.start);
+    target.setDate(target.getDate() + days);
+    runReschedule(target, `${label.toLowerCase()} verzet`);
+  }
+
   function handlePickedSubmit() {
     if (!picked) return;
     const target = dateAtMinutes(picked.day, picked.startMin);
@@ -225,6 +237,16 @@ export function DetailPanel({
                   disabled={isSaving}
                 >
                   +{preset.label}
+                </button>
+              ))}
+              {DAY_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  className="reschedule-chip"
+                  onClick={() => handleDayPreset(preset.label, preset.days)}
+                  disabled={isSaving}
+                >
+                  {preset.label}
                 </button>
               ))}
             </div>

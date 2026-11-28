@@ -15,6 +15,12 @@ const AM_MARKER = /\b(?:'?s\s?)?ochtends\b|\bmorgens\b/i;
 const PM_MARKER = /\b(?:'?s\s?)?middags\b|\b(?:'?s\s?)?avonds\b/i;
 const TOMORROW_MARKER = /\bmorgen\b/i;
 const TODAY_MARKER = /\bvandaag\b/i;
+const YESTERDAY_MARKER = /\bgisteren\b/i;
+const MORNING_TODAY_MARKER = /\bvan(?:och|mor)(?:tend|gen)\b/i;
+const AFTERNOON_TODAY_MARKER = /\bvan(?:middag|avond)\b/i;
+const LOGGED_TODAY_MARKER = new RegExp(`${MORNING_TODAY_MARKER.source}|${AFTERNOON_TODAY_MARKER.source}`, 'i');
+// Verleden tijd: iets wat al gebeurd is, dus niet naar de toekomst schuiven.
+const PAST_TENSE_MARKER = /\b(?:gebeld|gehad|gedaan|geweest|gesproken|gemaild|afgerond)\b/i;
 
 const WORD_NUMBERS: Record<string, number> = {
   een: 1,
@@ -137,6 +143,34 @@ export function parseNewEventInput(text: string, now: Date): ParsedNewEvent | nu
 
   const timeMatch = matchTime(text);
   if (!timeMatch) return null;
+
+  // Iets wat al gebeurd is invoeren ("vanochtend", "gisteren", "gebeld met Jan
+  // om 10:00"): dan nooit doorschuiven naar de toekomst — anders belandt een
+  // afspraak van vanochtend ineens vanavond of morgen, en lijkt hij van het
+  // dashboard van vandaag te "verdwijnen" terwijl hij wel in Fantastical staat.
+  const isYesterday = YESTERDAY_MARKER.test(text);
+  if (isYesterday || LOGGED_TODAY_MARKER.test(text) || PAST_TENSE_MARKER.test(text)) {
+    let hour = timeMatch.hour;
+    if (MORNING_TODAY_MARKER.test(text) || AM_MARKER.test(text)) {
+      // letterlijk: ochtend
+    } else if (AFTERNOON_TODAY_MARKER.test(text) || PM_MARKER.test(text)) {
+      if (hour < 12) hour += 12;
+    } else if (hour >= 1 && hour <= 6) {
+      hour += 12;
+    }
+    const logged = isYesterday ? addDays(now, -1) : new Date(now);
+    logged.setHours(hour, timeMatch.minute, 0, 0);
+    const loggedTitle = text
+      .replace(timeMatch.full, ' ')
+      .replace(YESTERDAY_MARKER, ' ')
+      .replace(LOGGED_TODAY_MARKER, ' ')
+      .replace(TODAY_MARKER, ' ')
+      .replace(AM_MARKER, ' ')
+      .replace(PM_MARKER, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return loggedTitle ? { title: loggedTitle, targetStart: logged } : null;
+  }
 
   const isTomorrow = TOMORROW_MARKER.test(text);
   const isAm = AM_MARKER.test(text);

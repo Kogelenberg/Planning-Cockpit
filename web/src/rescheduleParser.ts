@@ -122,15 +122,22 @@ export function parseRescheduleInstruction(
     };
   }
 
-  // 4. Losse "morgen" (zonder al herkend getal) — zelfde tijdstip, één dag later
-  //    t.o.v. de huidige geplande tijd.
-  if (/\bmorgen\b/.test(t)) {
-    const target = new Date(currentStart.getTime() + 24 * 60 * 60000);
-    return {
-      targetStart: target,
-      reason: 'Automatisch verzet naar morgen (uit notitie)',
-      signature: 'tomorrow',
-    };
+  // 4. Losse dag-woorden (zonder al herkend getal) — zelfde tijdstip, een of
+  //    meer dagen later t.o.v. de huidige geplande tijd: "morgen", "de dag
+  //    erna", "volgende dag", "overmorgen", "volgende week".
+  const dayWords: { pattern: RegExp; days: number; label: string }[] = [
+    { pattern: /\bovermorgen\b/, days: 2, label: 'overmorgen' },
+    { pattern: /\bvolgende\s+week\b/, days: 7, label: 'volgende week' },
+    { pattern: /\b(?:de\s+)?dag\s+(?:erna|erop)\b|\bvolgende\s+dag\b|\bmorgen\b/, days: 1, label: 'de dag erna' },
+  ];
+  for (const { pattern, days, label } of dayWords) {
+    if (pattern.test(t)) {
+      return {
+        targetStart: new Date(currentStart.getTime() + days * 24 * 60 * 60000),
+        reason: `Automatisch verzet naar ${label} (uit notitie)`,
+        signature: `days:${days}`,
+      };
+    }
   }
 
   return null;

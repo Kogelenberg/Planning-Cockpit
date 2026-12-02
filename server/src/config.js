@@ -43,7 +43,9 @@ export const config = {
   // De echte "vandaag"-filtering gebeurt client-side op basis van start/eind-tijdstippen.
   // Ruim vooruit (5 weken) omdat een verzet-actie nu een echte Fantastical-wijziging
   // is: die moet ook weken later nog gewoon terug opgehaald kunnen worden.
-  fetchWindowDaysBack: 2,
+  // 4 dagen terug, zodat de inhaalronde van het automatisch verplaatsen ook na een
+  // lang weekend (vrijdag dicht, dinsdag open) nog bij de gemiste afspraken kan.
+  fetchWindowDaysBack: 4,
   fetchWindowDaysForward: 7,
 
   // Harde toegangsbeperking: alleen agenda's op deze lijst worden ooit
@@ -134,6 +136,13 @@ export const config = {
   autoMoveEnabled: process.env.AUTO_MOVE_ENABLED !== 'false',
   autoMoveHour: Number(process.env.AUTO_MOVE_HOUR) || 18,
   autoMoveGraceMinutes: 30,
+  // Inhaalronde: was de Mac om 18:00 dicht (of de cockpit uit), dan worden niet
+  // afgevinkte afspraken van de afgelopen dagen alsnog verplaatst, zodra de
+  // cockpit weer draait — naar de eerste vrije plek vanaf nu.
+  autoMoveCatchUpDays: 4,
+  // De stand moet vers zijn (max zoveel ms oud) voordat er iets verplaatst wordt,
+  // zodat na het wakker worden niet op een verouderde agenda wordt gehandeld.
+  autoMoveMaxStateAgeMs: 90 * 1000,
 
   // Venster (lokale uren) waarbinnen een vrije plek gezocht wordt — buiten dit
   // venster (bv. midden in de nacht) wordt nooit een plek voorgesteld.

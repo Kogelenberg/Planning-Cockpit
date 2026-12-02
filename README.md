@@ -172,6 +172,13 @@ wordt. Lukt het niet (geen vrije plek binnen `freeSlotMaxDaysAhead` werkdagen,
 of Fantastical geeft een fout), dan wordt het na 30 minuten opnieuw geprobeerd
 in plaats van elke paar seconden.
 
+**Inhaalronde**: was de Mac (of de cockpit) om 18:00 uit en de volgende ochtend
+pas weer aan, dan worden niet afgevinkte afspraken van de afgelopen
+`autoMoveCatchUpDays` (4) dagen alsnog verplaatst, naar de eerste vrije plek
+vanaf nu (nooit naar een tijdstip in het verleden). Dit gebeurt alleen op een
+verse agenda (`autoMoveMaxStateAgeMs`), zodat na het wakker worden niet op een
+uren oude stand wordt gehandeld.
+
 **Belangrijke uitzoekbevinding — de afspraak "verplaatst" niet echt van
 agenda**: getest met een wegwerp-testafspraak. Fantastical's `modifyCalendarItem`
 heeft geen `calendarId`-veld — een item kan dus nooit naar een andere agenda

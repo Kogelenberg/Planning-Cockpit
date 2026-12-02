@@ -36,10 +36,6 @@ function localDate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-function sameLocalDay(a, b) {
-  return localDate(a) === localDate(b);
-}
-
 /**
  * Vanaf wanneer een niet-afgevinkte afspraak verplaatst mag worden: vanaf
  * `config.autoMoveHour` op de dag zelf, maar nooit eerder dan
@@ -55,7 +51,9 @@ function movableFrom(event) {
 }
 
 /**
- * Welke afspraken nu verplaatst moeten worden: van vandaag, in een schrijfbare
+ * Welke afspraken nu verplaatst moeten worden: van vandaag (en, als inhaalronde,
+ * van de afgelopen `config.autoMoveCatchUpDays` dagen — voor als de Mac om 18:00
+ * dicht was), in een schrijfbare
  * agenda, niet afgevinkt, van een soort die automatisch mag (zie
  * isAutoMovableEvent in classify.js) en waarvan het moment hierboven bereikt is.
  */
@@ -66,7 +64,10 @@ export function findMovableEvents(events, calendars, now) {
     if (event.isAllDay) return false;
     if (isDoneTitle(event.title, config)) return false;
     if (!isAutoMovableEvent(event, config)) return false;
-    if (!sameLocalDay(new Date(event.start), now)) return false;
+    const eventDay = startOfDay(new Date(event.start));
+    const today = startOfDay(now);
+    if (eventDay > today) return false;
+    if (eventDay < addDays(today, -config.autoMoveCatchUpDays)) return false;
     return now >= movableFrom(event);
   });
 }
@@ -95,8 +96,13 @@ async function fetchBusyIntervalsForDay(calendarIds, day) {
     .map((item) => ({ start: new Date(item.start), end: new Date(item.end) }));
 }
 
-/** Zoekt vanaf `fromDay` de eerste werkdag met een vrije plek (maximaal `freeSlotMaxDaysAhead` werkdagen). */
-export async function findSlotForEvent(calendarIds, fromDay, durationMs) {
+/**
+ * Zoekt vanaf `fromDay` de eerste werkdag met een vrije plek (maximaal
+ * `freeSlotMaxDaysAhead` werkdagen). Met `notBefore` komt de plek nooit eerder
+ * dan dat moment (afgerond op een kwartier), zodat een inhaalronde een
+ * afspraak niet naar een tijdstip in het verleden zet.
+ */
+export async function findSlotForEvent(calendarIds, fromDay, durationMs, notBefore = null) {
   let checked = 0;
   for (let i = 0; checked < config.freeSlotMaxDaysAhead && i < config.freeSlotMaxDaysAhead * 3; i += 1) {
     const day = addDays(fromDay, i);
@@ -106,6 +112,12 @@ export async function findSlotForEvent(calendarIds, fromDay, durationMs) {
     windowStart.setHours(config.freeSlotWindowStartHour, 0, 0, 0);
     const windowEnd = new Date(day);
     windowEnd.setHours(config.freeSlotWindowEndHour, 0, 0, 0);
+    if (notBefore) {
+      const QUARTER = 15 * 60 * 1000;
+      const earliest = new Date(Math.ceil(notBefore.getTime() / QUARTER) * QUARTER);
+      if (earliest > windowStart) windowStart.setTime(earliest.getTime());
+    }
+    if (windowStart.getTime() + durationMs > windowEnd.getTime()) continue;
     const busy = await fetchBusyIntervalsForDay(calendarIds, day);
     const slotStart = findFreeSlot(busy, windowStart, windowEnd, durationMs);
     if (slotStart) return slotStart;
@@ -125,6 +137,10 @@ export async function findSlotForEvent(calendarIds, fromDay, durationMs) {
  */
 export async function runAutoMove(now = new Date()) {
   if (!config.autoMoveEnabled || running) return 0;
+  const { lastUpdated } = getState();
+  // Alleen handelen op een verse agenda: na het wakker worden is de opgeslagen
+  // stand soms uren oud, en dan kan een afspraak inmiddels afgevinkt zijn.
+  if (!lastUpdated || now.getTime() - new Date(lastUpdated).getTime() > config.autoMoveMaxStateAgeMs) return 0;
   running = true;
   let moved = 0;
   try {
@@ -142,8 +158,12 @@ export async function runAutoMove(now = new Date()) {
     for (const event of candidates) {
       try {
         const durationMs = new Date(event.end).getTime() - new Date(event.start).getTime();
-        const fromDay = addDays(startOfDay(new Date(event.start)), 1);
-        const slotStart = await findSlotForEvent(visibleCalendarIds, fromDay, durationMs);
+        // Afspraak van vandaag: eerste vrije plek vanaf morgen. Afspraak van een
+        // eerdere dag (inhaalronde): eerste vrije plek vanaf nu.
+        const eventDay = startOfDay(new Date(event.start));
+        const isCatchUp = eventDay < startOfDay(now);
+        const fromDay = isCatchUp ? startOfDay(now) : addDays(eventDay, 1);
+        const slotStart = await findSlotForEvent(visibleCalendarIds, fromDay, durationMs, isCatchUp ? now : null);
         if (!slotStart) {
           lastFailureAt.set(event.id, now.getTime());
           console.error(

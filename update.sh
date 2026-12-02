@@ -7,6 +7,24 @@
 set -e
 cd "$(dirname "$0")"
 
+# Zelfde zoekpad als start.sh: eerst de eigen portable Node (.runtime/node),
+# dan de gebruikelijke installatielocaties. Zonder dit vindt Terminal "npm"
+# niet als Node alleen als portable runtime in deze map staat.
+export PATH="$(pwd)/.runtime/node/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"
+
+if [ ! -d .git ]; then
+  echo "Deze map is niet met git gedownload (geen .git), dus bijwerken met"
+  echo "./update.sh kan hier niet. Download de nieuwste ZIP van GitHub, pak hem"
+  echo "uit en kopieer je bestanden .env.local en de map data/ naar de nieuwe map."
+  exit 1
+fi
+if ! command -v npm > /dev/null 2>&1; then
+  echo "Node.js (npm) niet gevonden: er staat geen .runtime/node in deze map en"
+  echo "Node.js is niet systeembreed geïnstalleerd. Installeer Node.js (v20+) van"
+  echo "nodejs.org en draai ./update.sh opnieuw."
+  exit 1
+fi
+
 echo "Stap 1/4: laatste versie ophalen van GitHub..."
 git fetch origin
 if ! git merge --ff-only origin/main; then

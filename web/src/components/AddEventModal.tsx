@@ -173,7 +173,7 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
       return;
     }
     if (start.getTime() < now.getTime() - 60000) {
-      setMessage('Deze tijd ligt al in het verleden — kies een tijd vanaf nu.');
+      setMessage('Deze tijd is al voorbij — kies een latere tijd of een andere dag.');
       return;
     }
     setIsSaving(true);
@@ -253,7 +253,10 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
             onEnter={() => (isResolving ? setSubmitRequested(true) : submit())}
             disabled={isSaving}
           />
-          <p className="detail-hint">Typ de tijd, bijvoorbeeld 14:30. De duur ({formatDuration(duration)}) volgt vanzelf.</p>
+          <p className="detail-hint">
+            Typ de tijd, bijvoorbeeld 14:30, en druk op Enter. De duur ({formatDuration(duration)}) volgt vanzelf.
+          </p>
+          {message && <p className="detail-auto-message detail-error-message">{message}</p>}
         </div>
 
         <div className="detail-section">
@@ -265,7 +268,6 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
           <button className="note-apply-button" onClick={submit} disabled={!canSubmit}>
             {isSaving ? 'Bezig met toevoegen...' : isResolving ? 'Tijd zoeken...' : 'Toevoegen'}
           </button>
-          {message && <p className="detail-auto-message">{message}</p>}
         </div>
       </aside>
     </div>

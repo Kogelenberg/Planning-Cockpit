@@ -146,7 +146,9 @@ export function DetailPanel({
     if (!picked) return;
     const target = dateAtMinutes(picked.day, picked.startMin);
     if (target.getTime() < now.getTime() - 60000) {
-      setMessage('Deze tijd ligt al in het verleden — kies een tijd vanaf nu.');
+      setMessage(
+        `${formatMinutes(picked.startMin)} op ${pickedDayFormatter.format(picked.day)} is al voorbij — kies een latere tijd, of een andere dag (bijvoorbeeld Morgen).`
+      );
       return;
     }
     runReschedule(target, 'Handmatig verzet');
@@ -261,6 +263,8 @@ export function DetailPanel({
             <p className="detail-hint">
               Typ de tijd, bijvoorbeeld 14:30, en druk op Enter. De duur van de afspraak blijft gelijk.
             </p>
+            {isSaving && <p className="detail-auto-message">Bezig met wijzigen in Fantastical...</p>}
+            {message && <p className="detail-auto-message detail-error-message">{message}</p>}
             <DatePicker
               value={picked.day}
               minDate={startOfDay(now)}
@@ -271,8 +275,6 @@ export function DetailPanel({
             <button className="reschedule-custom-submit" onClick={handlePickedSubmit} disabled={isSaving}>
               Zet op {pickedDayFormatter.format(picked.day)} om {formatMinutes(picked.startMin)}
             </button>
-            {isSaving && <p className="detail-auto-message">Bezig met wijzigen in Fantastical...</p>}
-            {message && <p className="detail-auto-message">{message}</p>}
           </div>
         )}
         {(event.isAllDay || !picked) && message && <p className="detail-auto-message">{message}</p>}

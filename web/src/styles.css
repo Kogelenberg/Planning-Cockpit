@@ -1254,3 +1254,8 @@ button {
 .start-time-input.is-invalid {
   border-color: #dc2626;
 }
+
+.detail-error-message {
+  color: #b42318;
+  font-weight: 600;
+}

@@ -39,11 +39,14 @@ export function StartTimeInput({
   onChange,
   disabled,
   id,
+  onEnter,
 }: {
   value: number;
   onChange: (minutes: number) => void;
   disabled?: boolean;
   id?: string;
+  /** Wordt aangeroepen bij Enter, als de getypte tijd geldig is. */
+  onEnter?: () => void;
 }) {
   const [text, setText] = useState(() => formatMinutes(value));
 
@@ -69,6 +72,11 @@ export function StartTimeInput({
         setText(e.target.value);
         const parsed = parseTimeText(e.target.value);
         if (parsed !== null) onChange(parsed);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !onEnter) return;
+        e.preventDefault();
+        if (parseTimeText(text) !== null) onEnter();
       }}
       onBlur={() => setText(formatMinutes(value))}
     />

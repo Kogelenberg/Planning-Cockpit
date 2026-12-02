@@ -255,9 +255,12 @@ export function DetailPanel({
               id="reschedule-start"
               value={picked.startMin}
               onChange={(startMin) => setPicked({ ...picked, startMin })}
+              onEnter={handlePickedSubmit}
               disabled={isSaving}
             />
-            <p className="detail-hint">Typ de tijd, bijvoorbeeld 14:30. De duur van de afspraak blijft gelijk.</p>
+            <p className="detail-hint">
+              Typ de tijd, bijvoorbeeld 14:30, en druk op Enter. De duur van de afspraak blijft gelijk.
+            </p>
             <DatePicker
               value={picked.day}
               minDate={startOfDay(now)}

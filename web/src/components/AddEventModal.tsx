@@ -246,7 +246,13 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
           <label className="detail-label" htmlFor="add-event-start">
             Begintijd
           </label>
-          <StartTimeInput id="add-event-start" value={startMin} onChange={handleStartChange} disabled={isSaving} />
+          <StartTimeInput
+            id="add-event-start"
+            value={startMin}
+            onChange={handleStartChange}
+            onEnter={() => (isResolving ? setSubmitRequested(true) : submit())}
+            disabled={isSaving}
+          />
           <p className="detail-hint">Typ de tijd, bijvoorbeeld 14:30. De duur ({formatDuration(duration)}) volgt vanzelf.</p>
         </div>
 

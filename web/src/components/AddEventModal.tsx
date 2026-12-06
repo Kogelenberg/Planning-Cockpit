@@ -251,6 +251,7 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
             value={startMin}
             onChange={handleStartChange}
             onEnter={() => (isResolving ? setSubmitRequested(true) : submit())}
+            onInvalidEnter={() => setMessage('Dat is geen geldige tijd — typ bijvoorbeeld 14:30.')}
             disabled={isSaving}
           />
           <p className="detail-hint">

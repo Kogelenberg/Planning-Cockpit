@@ -70,6 +70,28 @@ export function DetailPanel({
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const saveTimer = useRef<number | null>(null);
+  // Wijst steeds naar de nieuwste "verzet naar gekozen dag + tijd"-actie, zodat
+  // de Enter-luisteraar hieronder nooit met een verouderde stand werkt.
+  const submitRef = useRef<() => void>(() => {});
+
+  // Enter doet overal in dit paneel hetzelfde als de knop "Zet op ... om ...":
+  // ook nadat je op een dag in de kalender hebt geklikt (dan staat de cursor niet
+  // meer in het tijdveld; in Safari krijgt een knop na een klik zelfs geen focus).
+  // Niet bij het notitieveld (heeft een eigen Enter) en niet op knoppen die zelf
+  // iets doen (Sluiten, +1 uur, Morgen, ...) — alleen de dag-knoppen van de kalender.
+  useEffect(() => {
+    if (!event) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('textarea')) return;
+      if (target?.closest('button') && !target.closest('.datepicker-grid')) return;
+      e.preventDefault();
+      submitRef.current();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [event?.id]);
 
   useEffect(() => {
     setNote(event?.note ?? '');
@@ -143,7 +165,7 @@ export function DetailPanel({
   }
 
   function handlePickedSubmit() {
-    if (!picked) return;
+    if (!picked || isSaving || event!.isAllDay) return;
     const target = dateAtMinutes(picked.day, picked.startMin);
     if (target.getTime() < now.getTime() - 60000) {
       setMessage(
@@ -153,6 +175,8 @@ export function DetailPanel({
     }
     runReschedule(target, 'Handmatig verzet');
   }
+
+  submitRef.current = handlePickedSubmit;
 
   async function handleUndo() {
     setIsSaving(true);
@@ -258,6 +282,7 @@ export function DetailPanel({
               value={picked.startMin}
               onChange={(startMin) => setPicked({ ...picked, startMin })}
               onEnter={handlePickedSubmit}
+              onInvalidEnter={() => setMessage('Dat is geen geldige tijd — typ bijvoorbeeld 14:30.')}
               disabled={isSaving}
             />
             <p className="detail-hint">

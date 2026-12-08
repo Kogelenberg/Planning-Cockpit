@@ -1,4 +1,4 @@
-import { formatClock, formatDate, greeting } from '../dateUtils';
+import { formatClock, formatDate } from '../dateUtils';
 import { SyncStatus } from './SyncStatus';
 
 export function Header({
@@ -19,13 +19,12 @@ export function Header({
 }) {
   return (
     <header className={`header ${hasSide ? 'has-side' : ''}`}>
-      <div className="header-greeting">
-        <h1>{greeting(now)}</h1>
-        <p className="header-date">{formatDate(now)}</p>
-      </div>
       <div className="header-time">
         <div className="header-clock">{formatClock(now)}</div>
-        <SyncStatus lastUpdated={lastUpdated} hasError={hasError} connected={connected} now={now} />
+        <div className="header-meta">
+          <span className="header-date">{formatDate(now)}</span>
+          <SyncStatus lastUpdated={lastUpdated} hasError={hasError} connected={connected} now={now} />
+        </div>
       </div>
       <button className="header-add-button" onClick={onAddEvent} title="Afspraak toevoegen" aria-label="Afspraak toevoegen">
         +

@@ -69,7 +69,7 @@ button {
 
 .header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   /* Tijd en +-knop staan direct naast de begroeting, niet helemaal rechts aan
      de rand: zo blijft alles in beeld in een smal venster. */
   justify-content: flex-start;
@@ -82,26 +82,27 @@ button {
   padding: 32px 40px 20px;
 }
 
-.header-greeting h1 {
-  margin: 0;
-  color: var(--brand);
-  font-size: 34px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+.header-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  row-gap: 2px;
+  margin-top: 2px;
 }
 
 .header-date {
-  margin: 4px 0 0;
   color: var(--text-secondary);
   font-size: 16px;
 }
 
 .header-clock {
-  font-size: 40px;
-  font-weight: 300;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  color: var(--brand);
 }
 
 /* Met zijkolom ("Nog te bellen") eindigt de hoofdkolom 300px + 24px eerder. */
@@ -117,7 +118,7 @@ button {
 }
 
 .header-time .sync-status {
-  padding: 0 2px;
+  padding: 0;
 }
 
 .header-add-button {
@@ -1053,7 +1054,7 @@ button {
   }
 
   .header-clock {
-    font-size: 34px;
+    font-size: 38px;
   }
 
   .main,
@@ -1081,16 +1082,12 @@ button {
     row-gap: 6px;
   }
 
-  .header-greeting h1 {
-    font-size: 22px;
-  }
-
   .header-date {
     font-size: 13px;
   }
 
   .header-clock {
-    font-size: 24px;
+    font-size: 32px;
   }
 
   .main {

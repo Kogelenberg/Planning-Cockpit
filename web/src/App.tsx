@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setEventDone, subscribeToState } from './api';
 import type { CalendarEvent, DashboardState } from './types';
 import { Header } from './components/Header';
@@ -10,6 +10,11 @@ import { AddEventModal } from './components/AddEventModal';
 import { FollowUps } from './components/FollowUps';
 import { findCurrentEvent, findUpcomingEvents, isOnDay } from './dateUtils';
 import { isDone, withDoneMark } from './eventUtils';
+
+// Een getimede afspraak van meer dan 12 uur (bv. per ongeluk over dagen
+// getrokken in Fantastical) tonen we als 'hele dag': niet in Nu/Volgende en
+// niet als blok over de hele tijdlijn. Zelfde grens als op de server.
+const MULTI_DAY_MS = 12 * 60 * 60 * 1000;
 
 const EMPTY_STATE: DashboardState = {
   events: [],
@@ -38,6 +43,12 @@ export default function App() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [doneOverrides, setDoneOverrides] = useState<Record<string, DoneOverride>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [disconnectedAt, setDisconnectedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (connected) setDisconnectedAt(null);
+    else setDisconnectedAt((prev) => prev ?? Date.now());
+  }, [connected]);
 
   useEffect(() => subscribeToState(setState, setConnected), []);
 
@@ -65,9 +76,11 @@ export default function App() {
   const events = useMemo(
     () =>
       state.events.map((event) => {
+        const long = !event.isAllDay && +new Date(event.end) - +new Date(event.start) > MULTI_DAY_MS;
+        const shown = long ? { ...event, isAllDay: true, multiDay: true } : event;
         const override = doneOverrides[event.id];
-        if (!override || now.getTime() - override.at > DONE_OVERRIDE_MS) return event;
-        return { ...event, title: withDoneMark(event.title, override.value) };
+        if (!override || now.getTime() - override.at > DONE_OVERRIDE_MS) return shown;
+        return { ...shown, title: withDoneMark(shown.title, override.value) };
       }),
     [state.events, doneOverrides, now]
   );
@@ -78,14 +91,20 @@ export default function App() {
   );
 
   const isCheckable = useCallback(
-    (event: CalendarEvent) => !event.isAllDay && writableCalendarIds.has(event.calendarId),
+    (event: CalendarEvent) => (!event.isAllDay || Boolean(event.multiDay)) && writableCalendarIds.has(event.calendarId),
     [writableCalendarIds]
   );
 
+  const pendingDone = useRef(new Set<string>());
+
   async function handleToggleDone(event: CalendarEvent) {
+    // Dubbelklik: de tweede klik negeren zolang de eerste nog bezig is.
+    if (pendingDone.current.has(event.id)) return;
+    pendingDone.current.add(event.id);
     const next = !isDone(event);
     setDoneOverrides((prev) => ({ ...prev, [event.id]: { value: next, at: Date.now() } }));
     const result = await setEventDone(event.id, next);
+    pendingDone.current.delete(event.id);
     if (!result.ok) {
       setDoneOverrides((prev) => {
         const rest = { ...prev };
@@ -101,7 +120,7 @@ export default function App() {
   const followUps = useMemo(
     () =>
       events
-        .filter((event) => event.rescheduled && !isOnDay(event, now) && new Date(event.start) > now)
+        .filter((event) => event.rescheduled && !isDone(event) && !isOnDay(event, now) && new Date(event.start) > now)
         .sort((a, b) => +new Date(a.start) - +new Date(b.start)),
     [events, now]
   );
@@ -110,6 +129,20 @@ export default function App() {
   const upcomingEvents = useMemo(() => findUpcomingEvents(todaysEvents, now, 2), [todaysEvents, now]);
   const nextEvent = upcomingEvents[0] ?? null;
   const afterNextEvent = upcomingEvents[1] ?? null;
+
+  // Een duidelijke melding als de cockpit geen verse agenda krijgt, in plaats
+  // van alleen een oranje stipje. Pas na een minuut, zodat een korte hapering
+  // (Mac net wakker, Fantastical even traag) geen schrik geeft.
+  const staleMs = state.lastUpdated ? now.getTime() - new Date(state.lastUpdated).getTime() : Infinity;
+  const problem = disconnectedAt !== null && now.getTime() - disconnectedAt > 20 * 1000
+    ? 'De cockpit is even niet bereikbaar. Hij probeert het vanzelf opnieuw.'
+    : state.lastError && staleMs > 60 * 1000
+      ? state.lastUpdated
+        ? 'Fantastical geeft nu geen verse agenda door; je ziet de laatst bekende stand. Staat Fantastical open?'
+        : 'De agenda kan niet uit Fantastical gehaald worden. Staat Fantastical open en is de Fantastical-koppeling in Claude actief?'
+      : state.lastUpdated && state.calendars.length === 0
+        ? 'Er is geen agenda gevonden. Controleer de agenda-naam in .env.local (precies zoals in Fantastical).'
+        : null;
 
   const selectedEvent: CalendarEvent | null = useMemo(
     () => events.find((e) => e.id === selectedEventId) ?? null,
@@ -120,13 +153,20 @@ export default function App() {
     <div className="app">
       <Header
         now={now}
-        onAddEvent={() => setIsAddOpen(true)}
+        onAddEvent={() => {
+          setSelectedEventId(null);
+          setIsAddOpen(true);
+        }}
         lastUpdated={state.lastUpdated}
         hasError={Boolean(state.lastError)}
         connected={connected}
-        hasSide={followUps.length > 0}
       />
-      <main className={`main ${followUps.length > 0 ? 'has-side' : ''}`}>
+      {problem && (
+        <div className="problem-banner" role="alert">
+          {problem}
+        </div>
+      )}
+      <main className="main">
         <div className="main-column main-column-primary">
           <NowNext
             current={currentEvent}
@@ -137,6 +177,12 @@ export default function App() {
             onToggleDone={handleToggleDone}
             onSelect={(e) => setSelectedEventId(e.id)}
           />
+          {followUps.length > 0 && (
+            <section className="panel followups-panel">
+              <h2 className="panel-title">Nog te bellen</h2>
+              <FollowUps events={followUps} onSelect={(e) => setSelectedEventId(e.id)} />
+            </section>
+          )}
           <section className="panel timeline-panel">
             <h2 className="panel-title">Tijdlijn</h2>
             <Timeline events={todaysEvents} now={now} onSelect={(e) => setSelectedEventId(e.id)} />
@@ -153,14 +199,6 @@ export default function App() {
             />
           </section>
         </div>
-        {followUps.length > 0 && (
-          <div className="main-column main-column-secondary">
-            <section className="panel followups-panel">
-              <h2 className="panel-title">Nog te bellen</h2>
-              <FollowUps events={followUps} onSelect={(e) => setSelectedEventId(e.id)} />
-            </section>
-          </div>
-        )}
       </main>
       <DetailPanel
         event={selectedEvent}

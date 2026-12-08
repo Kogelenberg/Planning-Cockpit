@@ -61,7 +61,7 @@ export function getAnnotation(eventId) {
 
 function dropIfEmpty(eventId) {
   const entry = annotations[eventId];
-  if (entry && !entry.note && !entry.history) {
+  if (entry && !entry.note && !entry.history && !entry.keptStart) {
     delete annotations[eventId];
   }
 }
@@ -104,6 +104,22 @@ export function clearRescheduleHistory(eventId) {
   return annotations[eventId] || null;
 }
 
+/**
+ * Onthoudt dat de gebruiker een automatisch verplaatste afspraak bewust heeft
+ * teruggezet: dan verplaatst de automatisering hem niet opnieuw zolang hij op
+ * dat moment (`start`) blijft staan.
+ */
+export function setKeptByUser(eventId, start) {
+  const existing = annotations[eventId] || {};
+  annotations[eventId] = { ...existing, keptStart: start, updatedAt: new Date().toISOString() };
+  persist();
+}
+
+export function isKeptByUser(eventId, start) {
+  const kept = annotations[eventId]?.keptStart;
+  return Boolean(kept) && new Date(kept).getTime() === new Date(start).getTime();
+}
+
 /** Ruimt geschiedenis op ruim (30 dagen) na de oorspronkelijke tijd op, zodat het bestand niet onbeperkt groeit. */
 function pruneStale(now) {
   const cutoff = now.getTime() - 30 * 24 * 60 * 60 * 1000;
@@ -111,6 +127,11 @@ function pruneStale(now) {
   for (const [eventId, entry] of Object.entries(annotations)) {
     if (entry.history && new Date(entry.history.originalEnd).getTime() < cutoff) {
       delete entry.history;
+      changed = true;
+      dropIfEmpty(eventId);
+    }
+    if (entry.keptStart && new Date(entry.keptStart).getTime() < cutoff) {
+      delete entry.keptStart;
       changed = true;
       dropIfEmpty(eventId);
     }

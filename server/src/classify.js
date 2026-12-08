@@ -1,14 +1,14 @@
 /**
  * Test of `keyword` in `normalizedText` voorkomt. Korte, kale trefwoorden
- * (zoals "tb" of "acq", 3 letters of minder) worden op woordgrens gematcht
- * in plaats van als los substring, anders zou "tb" ook midden in een
- * onschuldig ander woord kunnen matchen. Langere trefwoorden (en trefwoorden
- * met eigen spaties/haakjes, zoals "bel " of "(bel)") blijven gewoon op
- * substring matchen, zoals altijd al het geval was.
+ * (zoals "tb", "acq", "bel" of "call", 4 letters of minder) moeten een los
+ * woord zijn, anders zou "bel" ook in "Isabel" en "call" in "Callantsoog"
+ * matchen. Langere trefwoorden (en trefwoorden met eigen spaties/haakjes,
+ * zoals "(bel)") matchen gewoon als stukje tekst, zodat "bellen" ook
+ * "terugbellen" vindt.
  */
 export function matchesKeyword(normalizedText, keyword) {
   const normalizedKeyword = keyword.toLowerCase();
-  if (normalizedKeyword.length <= 3 && /^[a-z]+$/.test(normalizedKeyword)) {
+  if (normalizedKeyword.length <= 4 && /^[a-z]+$/.test(normalizedKeyword)) {
     return new RegExp(`\\b${normalizedKeyword}\\b`).test(normalizedText);
   }
   return normalizedText.includes(normalizedKeyword);
@@ -71,7 +71,7 @@ export function classifyDurationMinutes(title, config) {
  * als bezet.
  */
 export function isBusyBlockingEvent(event, config) {
-  if (!event || event.isAllDay) return false;
+  if (!event || event.isAllDay || isMultiDayEvent(event)) return false;
   if (isGeneratedBlockTitle(event.title, config)) return false;
   const bare = stripLeadingMarks(event.title, config).toLowerCase();
   const blockingKeywords = [...config.longCallKeywords, ...(config.autoCompanionKeywords || [])];
@@ -125,6 +125,16 @@ export function stripMovedMark(title, config) {
   return done ? `${config.doneMark} ${rest}` : rest;
 }
 
+/**
+ * Een getimede afspraak van meer dan 12 uur (bv. per ongeluk over meerdere
+ * dagen getrokken in Fantastical). Die telt niet als bezet en wordt nooit
+ * automatisch verplaatst, anders blokkeert hij hele dagen.
+ */
+export function isMultiDayEvent(event) {
+  if (!event || event.isAllDay) return false;
+  return new Date(event.end).getTime() - new Date(event.start).getTime() > 12 * 60 * 60 * 1000;
+}
+
 export function isDoneTitle(title, config) {
   return (title || '').startsWith(config.doneMark);
 }
@@ -145,7 +155,7 @@ export function withDoneMark(title, done, config) {
  * Een hele dag durend item verplaatst nooit.
  */
 export function isAutoMovableEvent(event, config) {
-  if (!event || event.isAllDay) return false;
+  if (!event || event.isAllDay || isMultiDayEvent(event)) return false;
   const bare = stripLeadingMarks(event.title, config).toLowerCase();
 
   if (bare.startsWith(config.followUpTitlePrefix.toLowerCase())) return true;

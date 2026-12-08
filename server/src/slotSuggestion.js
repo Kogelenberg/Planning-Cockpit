@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { findFreeSlot } from './freeSlotFinder.js';
+import { isMultiDayEvent } from './classify.js';
 
 const QUARTER_MS = 15 * 60000;
 const NOON = 12;
@@ -70,7 +71,7 @@ export function suggestSlot({ events, durationMinutes, day = null, part = null, 
     const dayStart = startOfDay(current);
     const dayEnd = addDays(dayStart, 1);
     const busy = events
-      .filter((event) => !event.isAllDay)
+      .filter((event) => !event.isAllDay && !isMultiDayEvent(event))
       .map((event) => ({ start: new Date(event.start), end: new Date(event.end) }))
       .filter((interval) => interval.start < dayEnd && interval.end > dayStart);
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Maakt van Planning Cockpit een gewone Mac-app: "Planning Cockpit" in je map
+# Maakt van de cockpit een gewone Mac-app: "Cockpit" in je map
 # Programma's (~/Applications), met een eigen icoon en venster — geen
 # localhost-pagina in de browser meer. Dubbelklik op de app (of sleep hem naar
 # het Dock); de app start de achtergronddienst zelf als die nog niet draait.
@@ -15,10 +15,13 @@ PROJECT="$(pwd)"
 QUIET=0
 [ "$1" = "--quiet" ] && QUIET=1
 
-APP_NAME="Planning Cockpit"
+APP_NAME="Cockpit"
 DEST_DIR="$HOME/Applications"
 APP="$DEST_DIR/$APP_NAME.app"
+# Blijft hetzelfde als vroeger, zodat venstergrootte en zoom bewaard blijven.
 BUNDLE_ID="nl.vankogelenberg.planningcockpit"
+# De app heette eerst "Planning Cockpit"; die oude versie ruimen we op.
+OLD_APP="$DEST_DIR/Planning Cockpit.app"
 
 if [ ! -x app/bin/PlanningCockpit ] || [ ! -f app/icon.icns ]; then
   echo "De app-bestanden ontbreken (app/bin/PlanningCockpit of app/icon.icns)."
@@ -28,6 +31,15 @@ fi
 
 echo "Stap 1/3: de app maken in $DEST_DIR ..."
 mkdir -p "$DEST_DIR"
+REOPEN=0
+if [ -d "$OLD_APP" ]; then
+  if pgrep -f "Planning Cockpit.app/Contents/MacOS" >/dev/null 2>&1; then
+    pkill -f "Planning Cockpit.app/Contents/MacOS" >/dev/null 2>&1 || true
+    REOPEN=1
+    sleep 1
+  fi
+  rm -rf "$OLD_APP"
+fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp app/bin/PlanningCockpit "$APP/Contents/MacOS/PlanningCockpit"
@@ -51,6 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>LSUIElement</key><true/>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>
@@ -73,9 +86,17 @@ codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 touch "$APP"
 
 if [ "$QUIET" = "1" ]; then
+  # Stond de oude app open, dan openen we de nieuwe meteen op zijn plek.
+  [ "$REOPEN" = "1" ] && open "$APP" >/dev/null 2>&1
   echo "App vernieuwd."
   exit 0
 fi
+
+# De app nu openen (vóór de autostart, zodat zijn venster zeker verschijnt): dan
+# vraagt macOS meteen, terwijl je erbij bent, om toestemming om bestanden in de
+# map van de cockpit te gebruiken. Klik daar op OK / Sta toe.
+open "$APP" >/dev/null 2>&1 || true
+sleep 2
 
 echo "Stap 3/3: automatisch starten bij inloggen..."
 if [ "$1" = "--geen-autostart" ]; then
@@ -85,13 +106,9 @@ else
   ./autostart.sh || true
 fi
 
-# De app één keer openen: dan vraagt macOS meteen (en nu zij erbij is) om toestemming
-# om bestanden in de map van de cockpit te gebruiken. Klik daar op OK / Sta toe.
-open "$APP" >/dev/null 2>&1 || true
-
 echo ""
 echo "Klaar! \"$APP_NAME\" staat in $DEST_DIR."
 echo "Vraagt macOS of \"$APP_NAME\" bestanden mag gebruiken (map Bureaublad, Documenten"
 echo "of Downloads)? Klik dan op OK. Anders kan de dienst niet automatisch starten."
-echo "Je vindt hem in de map Programma's in je persoonlijke map; sleep hem naar het Dock"
-echo "als je hem daar wilt houden."
+echo "Later terugvinden: Cmd+spatie en typ Cockpit. Klik met rechts op het icoon in het"
+echo "Dock en kies Opties › Houd in Dock om hem daar te houden."

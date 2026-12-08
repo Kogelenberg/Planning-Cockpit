@@ -38,4 +38,11 @@ async function main() {
   }, HEARTBEAT_MS);
 }
 
-main();
+process.on('unhandledRejection', (err) => {
+  console.error('Onverwachte fout (de cockpit draait door):', err?.message || err);
+});
+
+main().catch((err) => {
+  console.error('De cockpit kon niet starten:', err?.message || err);
+  process.exit(1);
+});

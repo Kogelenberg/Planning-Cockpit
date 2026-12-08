@@ -1,12 +1,12 @@
 import Cocoa
 import WebKit
 
-// Planning Cockpit als gewone Mac-app: een eigen venster (geen browser, geen
+// Cockpit als gewone Mac-app: een eigen venster (geen browser, geen
 // adresbalk) dat de cockpit toont. De app zorgt er ook voor dat de achtergrond-
 // dienst draait; sluit je de app, dan blijft die dienst gewoon doorlopen
 // (nodig voor het automatisch verplaatsen om 18:00).
 
-let appName = "Planning Cockpit"
+let appName = "Cockpit"
 
 // MARK: - Instellingen van deze installatie
 
@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var attempts = 0
     var connecting = false
     var loaded = false
+    var backgroundMode = false
 
     var serverURL: URL { URL(string: "http://localhost:\(port)/")! }
 
@@ -78,11 +79,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // macOS toegang tot de cockpit-map (ook Bureaublad/Documenten); een
         // gewoon launchd-script krijgt die toegang niet.
         if CommandLine.arguments.contains("--background") {
+            backgroundMode = true
             NSApp.setActivationPolicy(.accessory)
             backgroundCheck()
             return
         }
+        showMainWindow()
+    }
 
+    /// Het gewone venster met menu. Ook gebruikt als iemand de app opent terwijl
+    /// hij net op de achtergrond bezig is (bv. vlak na het inloggen).
+    func showMainWindow() {
+        backgroundMode = false
+        NSApp.setActivationPolicy(.regular)
         buildMenu()
         buildWindow()
 
@@ -93,9 +102,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         connect()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !backgroundMode }
 
-    func applicationDidBecomeActive(_ notification: Notification) { ensureAlive() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if backgroundMode { showMainWindow() } else { ensureAlive() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if backgroundMode { showMainWindow() }
+        return true
+    }
+
+    /// Staat de cockpit-map nog waar maak-app.sh hem vond (en mag de app erbij)?
+    var projectDirReachable: Bool {
+        guard let dir = projectDir else { return false }
+        // Echt lezen (niet alleen kijken): zo vraagt macOS zo nodig meteen om toestemming.
+        let url = URL(fileURLWithPath: (dir as NSString).appendingPathComponent("start.sh"))
+        return (try? Data(contentsOf: url)) != nil
+    }
 
     // MARK: Venster
 
@@ -148,13 +172,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func connect() {
         guard projectDir != nil else {
             showStatus("App niet goed ingesteld",
-                       "Draai ./maak-app.sh opnieuw in de map van Planning Cockpit.", spinner: false)
+                       "Draai ./maak-app.sh opnieuw in de map van de cockpit.", spinner: false)
+            return
+        }
+        if !projectDirReachable {
+            showStatus("De cockpit-map is niet gevonden",
+                       "Is de map verplaatst of hernoemd? Open Terminal in de nieuwe map en typ ./maak-app.sh. "
+                       + "Staat hij er nog? Kijk dan in Systeeminstellingen › Privacy en beveiliging › "
+                       + "Bestanden en mappen of Cockpit toegang heeft.", spinner: false)
             return
         }
         if connecting { return }
         connecting = true
         attempts = 0
-        showStatus("Planning Cockpit wordt gestart…", "Een ogenblik geduld.", spinner: true)
+        showStatus("Cockpit wordt gestart…", "Een ogenblik geduld.", spinner: true)
         tick()
     }
 
@@ -174,7 +205,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     self.connecting = false
                     self.showStatus(
                         "De cockpit start niet",
-                        "Bekijk logs/app-start.log in de cockpit-map, of kies Beeld › Opnieuw laden om het nog eens te proberen.",
+                        "Kies Beeld › Opnieuw laden om het nog eens te proberen. Lukt het dan nog niet, "
+                        + "stuur Martijn het bestand logs/app-start.log uit de cockpit-map.",
                         spinner: false)
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.tick() }
@@ -188,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         serverIsUp { [weak self] up in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                if !self.backgroundMode { return }
                 if up { NSApp.terminate(nil); return }
                 self.startServer()
                 self.attempts = 1
@@ -199,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func waitThenQuit() {
         serverIsUp { [weak self] up in
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.backgroundMode else { return }
                 self.attempts += 1
                 if up || self.attempts > 90 { NSApp.terminate(nil); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.waitThenQuit() }
@@ -335,5 +368,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
 app.run()

@@ -1,11 +1,11 @@
 import { config } from './config.js';
-import { getState, wasDoneToggledRecently } from './eventStore.js';
-import { getAnnotation, setRescheduleHistory } from './annotations.js';
+import { getState, wasDoneToggledRecently, findEventById } from './eventStore.js';
+import { getAnnotation, setRescheduleHistory, isKeptByUser } from './annotations.js';
 import { queryCalendarItems, modifyCalendarItem } from './mcpClient.js';
 import { normalizeCalendarItem } from './normalize.js';
 import { formatWhenRange } from './whenFormat.js';
 import { findFreeSlot } from './freeSlotFinder.js';
-import { isAutoMovableEvent, isDoneTitle, withMovedMark } from './classify.js';
+import { isAutoMovableEvent, isDoneTitle, isMultiDayEvent, withMovedMark } from './classify.js';
 import { getUitwerkenBlockByEventId, markUitwerkenMovedAway } from './companionState.js';
 
 const RETRY_AFTER_MS = 30 * 60 * 1000;
@@ -64,6 +64,8 @@ export function findMovableEvents(events, calendars, now) {
     if (event.isAllDay) return false;
     if (isDoneTitle(event.title, config)) return false;
     if (!isAutoMovableEvent(event, config)) return false;
+    // Zelf teruggezet na een automatische verplaatsing: laten staan.
+    if (isKeptByUser(event.id, event.start)) return false;
     const eventDay = startOfDay(new Date(event.start));
     const today = startOfDay(now);
     if (eventDay > today) return false;
@@ -92,7 +94,7 @@ async function fetchBusyIntervalsForDay(calendarIds, day) {
   return Array.from(byId.values())
     .filter((item) => calendarIds.has(item.calendarId))
     .map((item) => normalizeCalendarItem(item, new Map()))
-    .filter((item) => !item.isAllDay)
+    .filter((item) => !item.isAllDay && !isMultiDayEvent(item))
     .map((item) => ({ start: new Date(item.start), end: new Date(item.end) }));
 }
 
@@ -172,12 +174,18 @@ export async function runAutoMove(now = new Date()) {
           continue;
         }
 
+        // Het zoeken naar een plek duurt even (meerdere vragen aan Fantastical).
+        // Is de afspraak intussen afgevinkt, dan laten we hem staan: anders
+        // zou het ✓ overschreven worden door het ↻-teken.
+        const fresh = findEventById(event.id) || event;
+        if (isDoneTitle(fresh.title, config) || wasDoneToggledRecently(event.id)) continue;
+
         const slotEnd = new Date(slotStart.getTime() + durationMs);
         // Het verplaatst-teken (↻) voor de titel maakt in Fantastical en in de
         // cockpit duidelijk dat deze afspraak van een andere dag komt.
         await modifyCalendarItem({
           id: event.id,
-          title: withMovedMark(event.title, config),
+          title: withMovedMark(fresh.title, config),
           when: formatWhenRange(slotStart, slotEnd),
         });
         recentlyMovedAt.set(event.id, now.getTime());

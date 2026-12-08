@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createEvent, fetchNewEventHint } from '../api';
-import { parseNewEventInput } from '../createEventParser';
+import { matchDay, parseNewEventInput } from '../createEventParser';
+import { useOverlayClose } from './useOverlayClose';
 import { addDays, dateAtMinutes, formatDuration, formatMinutes, minutesOfDay, startOfDay } from '../eventUtils';
 import { DatePicker } from './DatePicker';
 import { StartTimeInput } from './StartTimeInput';
@@ -36,7 +37,6 @@ interface InterpretedText {
   part?: Part;
 }
 
-const TOMORROW = /\bmorgen\b/i;
 const TODAY = /\bvandaag\b/i;
 const MORNING_WORDS = /(?:'s\s*)?\b(?:ochtends?|voormiddag|morgens)\b/i;
 const AFTERNOON_WORDS = /(?:'s\s*)?\b(?:middags?|namiddag)\b/i;
@@ -64,14 +64,18 @@ function interpretText(raw: string, now: Date): InterpretedText {
   let rest = raw;
   let day: Date | undefined;
   let part: Part | undefined;
-  if (TOMORROW.test(rest)) {
-    day = addDays(startOfDay(now), 1);
-    rest = rest.replace(TOMORROW, ' ');
+  const dayMatch = matchDay(rest, now);
+  if (dayMatch) {
+    day = dayMatch.day;
+    part = dayMatch.part;
+    rest = rest.replace(dayMatch.full, ' ');
   } else if (TODAY.test(rest)) {
     day = startOfDay(now);
     rest = rest.replace(TODAY, ' ');
   }
-  if (MORNING_WORDS.test(rest)) {
+  if (part) {
+    // al bepaald door bv. "morgenochtend"
+  } else if (MORNING_WORDS.test(rest)) {
     part = 'morning';
     rest = rest.replace(MORNING_WORDS, ' ');
   } else if (AFTERNOON_WORDS.test(rest)) {
@@ -102,6 +106,8 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
   // actuele waarden hier uit i.p.v. uit een verouderde closure.
   const latest = useRef({ slotTouched });
   latest.current = { slotTouched };
+  const lastTyped = useRef('|');
+  const overlay = useOverlayClose(onClose);
 
   const wishedDayKey = wishes.day ? dayKey(wishes.day) : '';
 
@@ -137,7 +143,7 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [title, wishedDayKey, wishes.part, wishes.hasTime, slotTouched]);
+  }, [title, wishedDayKey, wishes.part, wishes.hasTime]);
 
   function handleTextChange(value: string) {
     setText(value);
@@ -145,8 +151,16 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
     const interpreted = interpretText(value, now);
     setTitle(interpreted.title);
     setWishes({ day: interpreted.day, part: interpreted.part, hasTime: interpreted.hasTime });
-    if (interpreted.day) setDay(interpreted.day);
-    if (interpreted.startMin !== undefined) setStartMin(interpreted.startMin);
+    // Een zelf gekozen dag/tijd blijft staan als je alleen de titel bijwerkt;
+    // alleen een (nieuw) getypte dag of tijd overschrijft die.
+    const typedDay = interpreted.day ? dayKey(interpreted.day) : '';
+    const typedKey = `${typedDay}|${interpreted.startMin ?? ''}`;
+    if (!slotTouched || typedKey !== lastTyped.current) {
+      if (interpreted.day) setDay(interpreted.day);
+      if (interpreted.startMin !== undefined) setStartMin(interpreted.startMin);
+      if (typedKey !== lastTyped.current && (interpreted.day || interpreted.startMin !== undefined)) setSlotTouched(false);
+    }
+    lastTyped.current = typedKey;
   }
 
   function handleDayChange(next: Date) {
@@ -209,8 +223,8 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
   }
 
   return (
-    <div className="detail-overlay" onClick={onClose}>
-      <aside className="detail-panel" onClick={(e) => e.stopPropagation()}>
+    <div className="detail-overlay" {...overlay}>
+      <aside className="detail-panel" role="dialog" aria-modal="true" aria-label="Afspraak toevoegen">
         <button className="detail-close" onClick={onClose} aria-label="Sluiten">
           ✕
         </button>
@@ -218,9 +232,9 @@ export function AddEventModal({ now, onClose }: { now: Date; onClose: () => void
         <p className="detail-hint">
           Typ alleen "call Lars" en er wordt vanzelf het eerstvolgende vrije kwartier voor gereserveerd. Wil je
           liever in de ochtend of middag, typ dan "call Lars middag" of "call Lars morgen ochtend". Of typ zelf een
-          tijd ("call Lars om 17:00"). Daarna kun je dag en tijd altijd nog aanklikken.
+          tijd ("call Lars om 17:00" of "call Lars morgen om 10"). Dag en tijd kun je hieronder nog aanpassen.
         </p>
-        <div className="detail-section" style={{ borderTop: 'none', paddingTop: 0 }}>
+        <div className="detail-section detail-section-first">
           <input
             autoFocus
             className="add-event-input"

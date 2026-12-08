@@ -35,7 +35,9 @@ function windowWhenString() {
   start.setDate(start.getDate() - config.fetchWindowDaysBack);
   const end = new Date(now);
   end.setDate(end.getDate() + config.fetchWindowDaysForward);
-  const fmt = (d) => d.toISOString().slice(0, 10);
+  // Lokale datum, niet UTC: anders schuift het venster tussen 00:00 en 02:00 een dag op.
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return `${fmt(start)} to ${fmt(end)}`;
 }
 

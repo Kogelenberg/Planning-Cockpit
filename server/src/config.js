@@ -86,7 +86,7 @@ export const config = {
   // classificatie, bv. een titel met "acq" erin telt hier ook als een lang
   // gesprek, ook als hij verder als "extern" of "intern" geclassificeerd
   // wordt.
-  longCallKeywords: ['teams gesprek', 'interview', 'acq'],
+  longCallKeywords: ['teams gesprek', 'interview', 'acq', 'acquisitie'],
   longCallDurationMinutes: 90,
 
   // Trefwoorden die interview/acq/bezoek-achtige afspraken herkennen voor de
@@ -94,7 +94,7 @@ export const config = {
   // Los van longCallKeywords hierboven (die bepaalt alleen de eigen duur van
   // zo'n afspraak zelf) — een fysiek bezoek heeft bijvoorbeeld geen vaste
   // 1,5 uur nodig, maar wel dezelfde voorbereiden/uitwerken-automatisering.
-  autoCompanionKeywords: ['interview', 'acq', 'bezoek'],
+  autoCompanionKeywords: ['interview', 'acq', 'acquisitie', 'bezoek'],
 
   // "Voorbereiden en link Teams sturen": automatisch een blok direct vóór
   // elke interview/acq/bezoek-afspraak, dat er precies tegenaan plakt.
@@ -157,7 +157,7 @@ export const config = {
   // Matching is case-insensitive substring-match op de titel.
   callKeywords: [
     'bellen',
-    'bel ',
+    'bel',
     '(bel)',
     'telefoon',
     'telefonisch',

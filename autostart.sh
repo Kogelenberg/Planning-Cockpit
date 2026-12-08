@@ -34,11 +34,10 @@ fi
 
 mkdir -p "$HOME/Library/LaunchAgents" "$PROJECT/logs"
 
-APP="$HOME/Applications/Planning Cockpit.app"
+APP="$HOME/Applications/Cockpit.app"
 if [ -d "$APP" ]; then
   PROGRAM_ARGS="    <string>/usr/bin/open</string>
     <string>-g</string>
-    <string>-j</string>
     <string>-a</string>
     <string>$APP</string>
     <string>--args</string>

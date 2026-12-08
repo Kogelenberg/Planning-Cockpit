@@ -1,4 +1,4 @@
-# Planning cockpit
+# Cockpit
 
 Een lokaal draaiend live planningsdashboard op basis van je Fantastical-agenda's.
 Bedoeld om de hele dag op een scherm open te staan; ververst zichzelf zelfstandig,
@@ -102,13 +102,11 @@ De "+"-knop rechtsboven opent een scherm met:
   cockpit dat staan;
 - een **kalender** waar je op de dag klikt (geen datum typen), met
   Vandaag/Morgen-knoppen;
-- een **tijdbalk "van – tot"** in stappen van 5 minuten: klik ergens op de balk
-  om het blok daar neer te zetten, sleep de balk om te verschuiven, of sleep een
-  uiteinde om begin of eind aan te passen (pijltjestoetsen werken ook; Shift =
-  30 min). De standaardduur komt van de server op basis van de titel (bellen,
-  peptalk: `config.defaultCallDurationMinutes` = 15 min; interview/acq/teams-
-  gesprek: 90 min; anders 1 uur) en past zich aan zolang je de duur niet zelf
-  op de balk hebt verzet.
+- een veld **Begintijd** waar je de tijd typt (bijvoorbeeld 14:30) en op Enter
+  drukt. De duur komt van de server op basis van de titel (bellen, peptalk:
+  `config.defaultCallDurationMinutes` = 15 min; interview/acq/teams-gesprek:
+  90 min; anders 1 uur). Een zelf gekozen dag of tijd blijft staan als je
+  daarna nog iets aan de titel verandert.
 
 "Toevoegen" maakt de afspraak écht aan in Fantastical, in de standaardagenda
 van deze installatie. Een tijd in het verleden wordt niet geaccepteerd.
@@ -122,77 +120,17 @@ Net als bij verzetten (zie "Schrijftoegang" hieronder) wordt titel en duur niet
 aan Fantastical's eigen gok overgelaten: na het aanmaken wordt meteen een
 tweede `modifyCalendarItem`-aanroep gedaan die de exacte titel en tijd vastzet.
 
-**Belangrijke uitzoekbevinding over tijdsherkenning**: getest met Fantastical
-zelf (zie `web/src/createEventParser.ts`) — een kale klokttijd als "om 5:00"
-wordt door Fantastical altijd letterlijk als 05:00 gelezen, en schuift
-stilzwijgend door naar de volgende dag als dat moment al voorbij is. Voor een
-planningsapp overdag is dat vrijwel nooit de bedoeling ("call om 5:00" om
-14:00 getypt betekent vrijwel altijd 17:00 vanmiddag, niet 05:00 morgenvroeg).
-Planning Cockpit lost dit daarom zelf op vóórdat het naar Fantastical gaat:
-zonder expliciete "'s ochtends"/"'s middags"/"'s avonds"-aanduiding kiest de
-parser de eerstvolgende van {H:00, H+12:00} die nog in de toekomst ligt.
-Typ je zelf een ondubbelzinnige 24-uurs tijd (bv. "17:00") of "morgen", dan
-wordt die altijd letterlijk gebruikt.
+**Tijden zonder ochtend/middag** (`web/src/createEventParser.ts`): Fantastical
+leest een kale tijd als "om 5" altijd letterlijk (05:00). De cockpit zet de tijd
+daarom zelf vast vóórdat hij naar Fantastical gaat:
 
-## Afvinken en automatisch verplaatsen
-
-Bij **Nu / Volgende / Daarna**, in het **Dagoverzicht** en in het detailpaneel
-staat bij elke afspraak een rondje om af te vinken. Een klik zet een **✓ voor
-de titel in Fantastical zelf** (zo zie je het overal waar die agenda staat) en
-laat de afspraak doorgestreept zien; nog een klik maakt het ongedaan. Het
-vinkje geldt meteen op het scherm; mislukt het schrijven in Fantastical, dan
-gaat het terug met een melding. Alleen afspraken in een schrijfbare agenda
-hebben een rondje. Afgelopen afspraken kun je in het Dagoverzicht nog afvinken.
-
-**Niet afgevinkt = niet doorgegaan.** Vanaf `config.autoMoveHour` (standaard
-18:00, instelbaar met `AUTO_MOVE_HOUR`) verplaatst `server/src/autoMoveScheduler.js`
-elke niet-afgevinkte afspraak van vandaag naar de eerste vrije plek van de
-eerstvolgende **werkdag** (weekend wordt overgeslagen). Eindigt een afspraak pas
-na 18:00, dan wordt hij `config.autoMoveGraceMinutes` (30 min) na zijn einde
-verplaatst, zodat je hem nog kunt afvinken. Alleen losse, flexibele dingen
-worden verplaatst (`isAutoMovableEvent` in `classify.js`):
-
-- belafspraken, peptalks (15 min, net als calls) en "Terugbellen ..."
-  (herkend aan de titel — een gewone vergadering met een videolink telt niet mee);
-- "Uitwerken ..."-blokken.
-
-Vaste afspraken met iemand anders blijven altijd staan: interview, acq, bezoek,
-eerste gesprek en teams-gesprek, en het "Voorbereiden"-blok dat aan zo'n
-afspraak vastzit. Hele-dag-items verplaatsen nooit. Verplaatste afspraken staan
-in "Nog te bellen" met de reden "Niet afgevinkt — automatisch verplaatst", en
-blijven elke dag opnieuw verplaatsen zolang ze niet zijn afgevinkt. Zo'n
-afspraak krijgt ook een **↻ voor de titel** (in Fantastical én in de cockpit),
-zodat je ziet dat hij van een andere dag komt. Zet je de verplaatsing ongedaan
-("Zet terug naar oorspronkelijke tijd"), dan gaat het ↻ weer weg. Met
-`AUTO_MOVE_ENABLED=false` zet je het helemaal uit.
-
-De verplaatsing gebruikt de 15s-hartslag (zie "Als de agenda een tijd lang niet
-ververste"): sliep de Mac om 18:00, dan gebeurt het alsnog zodra hij wakker
-wordt. Lukt het niet (geen vrije plek binnen `freeSlotMaxDaysAhead` werkdagen,
-of Fantastical geeft een fout), dan wordt het na 30 minuten opnieuw geprobeerd
-in plaats van elke paar seconden.
-
-**Inhaalronde**: was de Mac (of de cockpit) om 18:00 uit en de volgende ochtend
-pas weer aan, dan worden niet afgevinkte afspraken van de afgelopen
-`autoMoveCatchUpDays` (4) dagen alsnog verplaatst, naar de eerste vrije plek
-vanaf nu (nooit naar een tijdstip in het verleden). Dit gebeurt alleen op een
-verse agenda (`autoMoveMaxStateAgeMs`), zodat na het wakker worden niet op een
-uren oude stand wordt gehandeld.
-
-**Belangrijke uitzoekbevinding — de afspraak "verplaatst" niet echt van
-agenda**: getest met een wegwerp-testafspraak. Fantastical's `modifyCalendarItem`
-heeft geen `calendarId`-veld — een item kan dus nooit naar een andere agenda
-verhuizen, alleen van tijd/titel/locatie veranderen. De vrije plek wordt
-daarom gezocht in en blijft in de agenda van de afspraak zelf. Om een afspraak
-wél echt naar een andere agenda te verhuizen zou Fantastical's MCP eerst een
-nieuw item moeten aanmaken en dan het oude verwijderen (`deleteCalendarItem`) —
-bewust niet geïmplementeerd, want dat zou de eerste plek in de app zijn die
-iets echt verwijdert uit Fantastical.
-
-De vrije-plek-zoeker (`server/src/freeSlotFinder.js`) kijkt alleen binnen
-`freeSlotWindowStartHour`–`freeSlotWindowEndHour` (standaard 8–18 uur). Hele-dag-
-items (bv. een verjaardag) tellen niet als bezet; alle zichtbare agenda's wel. Er wordt nooit een afspraak
-"ergens maar" neergezet buiten dat venster.
+- 1 tot en met 6 is de middag: "call om 3" wordt 15:00;
+- 7 tot en met 12 en alles vanaf 13 staat er letterlijk: "call om 10" is 10:00;
+- is dat moment vandaag al voorbij, dan wordt het dezelfde tijd morgen;
+- dagen worden herkend: "morgen", "morgenochtend", "morgenmiddag",
+  "overmorgen", een weekdag ("maandag om 10") en "volgende week";
+- iets wat al gebeurd is ("gebeld met Jan om 10:00", "vanochtend", "gisteren")
+  blijft op die tijd staan en schuift niet naar de toekomst.
 
 ## Automatische hulp-afspraken bij interview/acq/bezoek/eerste gesprek
 
@@ -247,8 +185,10 @@ zichtbare agenda dan ook.
 ## Notities en "verzet deze afspraak"
 
 Klik een afspraak aan voor een notitieveld en verzet-knoppen (+30 min, +1 t/m
-+5 uur, of een andere dag en tijd via dezelfde kalender en "van – tot"-tijdbalk
-als bij toevoegen; daar kun je ook de duur aanpassen). De knoppen verzetten altijd t.o.v. de
++5 uur, Morgen/Overmorgen, of een andere dag in de kalender met een getypte
+begintijd en Enter; de duur blijft gelijk). Een tijd die al voorbij is wordt
+geweigerd met een duidelijke melding. Enter zonder iets te veranderen sluit het
+paneel gewoon, en Escape sluit het ook. De knoppen verzetten altijd t.o.v. de
 **huidige geplande tijd van de afspraak zelf** — "+2 uur" betekent dus altijd
 "2 uur later dan nu gepland staat", ongeacht op welk moment je op de knop
 drukt.
@@ -268,8 +208,9 @@ title/location/when), dus die kunnen niet meegestuurd worden.
 
 ### Verzetten via de notitie zelf
 
-Typ je in de notitie iets als "30 minuten vertraagd", "over 2 uur" of "naar
-15:00" en druk op **Enter** (of klik "Pas verzet toe uit notitie"), dan
+Typ je in de notitie iets als "30 minuten vertraagd", "over 2 uur", "naar
+15:00", "morgen om 10" of "volgende week" en druk op **Enter** (of klik "Verzet
+volgens notitie"), dan
 herkent `web/src/rescheduleParser.ts` dat en verzet de afspraak — écht, in
 Fantastical. Dit gebeurt bewust **niet** meer automatisch terwijl je typt
 (zoals in een eerdere versie): omdat een herkende zin nu een echte
@@ -294,16 +235,18 @@ oorspronkelijke tijd automatisch opgeruimd.
 
 ## Starten
 
-Eenmalig, of na wijzigingen aan de frontend:
+Voor dagelijks gebruik: de Mac-app (zie hieronder), die start alles zelf. Voor
+ontwikkelen kan het ook vanuit Terminal:
 
 ```bash
 ./start.sh
 ```
 
-Dit bouwt (indien nodig) de frontend en start de dienst op
-<http://localhost:4173>. Laat het terminalvenster open, of zet de dienst op
-autostart (zie hieronder) — de webpagina zelf kan de hele dag open blijven
-staan en ververst zichzelf.
+Dit installeert bij de eerste keer de onderdelen (`npm install`), bouwt de
+frontend als dat nodig is en start de dienst op <http://localhost:4173> (alleen
+bereikbaar vanaf deze Mac zelf). Node.js 22 of nieuwer is nodig; zonder Node
+meldt `start.sh` waar je het haalt. `.env.local` wordt regel voor regel gelezen,
+dus krulquotes uit Teksteditor of Windows-regeleinden breken het opstarten niet.
 
 De dienst weigert bewust een tweede keer te starten zolang er al een actief
 proces is (`data/server.pid`) — met een duidelijke melding erbij. Dat is geen
@@ -328,22 +271,26 @@ als de agenda ooit wél structureel niet ververst, check dan `logs/`
 
 ### Als Mac-app (geen localhost-pagina in de browser)
 
-Met één commando wordt Planning Cockpit een gewone Mac-app, met eigen icoon en
+Met één commando wordt de cockpit een gewone Mac-app ("Cockpit"), met eigen icoon en
 eigen venster (geen adresbalk, geen browsertabblad):
 
 ```bash
 ./maak-app.sh
 ```
 
-Dat zet "Planning Cockpit" in `~/Applications` (sleep hem naar het Dock als je
-wilt). Wat de app doet:
+Dat zet "Cockpit" in `~/Applications` (terugvinden met Cmd+spatie; rechtsklik op
+het Dock-icoon › Opties › Houd in Dock). Een oude "Planning Cockpit"-app wordt
+daarbij opgeruimd. Wat de app doet:
 
 - Opent de cockpit in een eigen venster. Staat de achtergronddienst nog niet aan,
   dan start de app die zelf (met `start.sh`), en wacht tot hij klaar is.
 - Sluit je de app, dan blijft de dienst gewoon draaien — nodig voor het
   automatisch verplaatsen om 18:00.
 - Staat de dienst ooit uit, of komt de Mac uit slaapstand, dan herstelt de app de
-  verbinding vanzelf. Beeld › Opnieuw laden (Cmd+R) probeert het handmatig.
+  verbinding vanzelf. Beeld › Opnieuw laden (Cmd+R) probeert het handmatig. Na
+  een update ververst een open venster zichzelf.
+- Is de cockpit-map verplaatst, of heeft de app geen toegang, dan zegt het venster
+  dat (met wat je moet doen) in plaats van eindeloos te laden.
 - **Automatisch starten** wordt door `./maak-app.sh` (en bij elke `./update.sh`)
   vanzelf ingesteld, zodat het automatisch verplaatsen om 18:00 ook werkt als de
   app niet openstaat. Het is een LaunchAgent (`./autostart.sh`, label
@@ -368,35 +315,26 @@ gemaakt en ondertekend (ad-hoc), dus macOS geeft geen "onbekende ontwikkelaar"-
 waarschuwing, zolang je hem met `./maak-app.sh` maakt en niet als gedownload
 bestand rondstuurt.
 
-### Altijd actief houden (ook na herstart / uitloggen)
-
-Er staat een kant-en-klaar LaunchAgent-bestand klaar:
-`com.vankogelenberg.planningcockpit.plist`. Dit is *niet* automatisch
-geïnstalleerd. Om de dienst bij inloggen automatisch te laten starten:
+### Bijwerken
 
 ```bash
-cp com.vankogelenberg.planningcockpit.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.vankogelenberg.planningcockpit.plist
+git pull && ./update.sh
 ```
 
-Uitzetten:
-
-```bash
-launchctl unload ~/Library/LaunchAgents/com.vankogelenberg.planningcockpit.plist
-rm ~/Library/LaunchAgents/com.vankogelenberg.planningcockpit.plist
-```
-
-Logs komen dan in `logs/out.log` en `logs/err.log` terecht.
+Haalt de nieuwste versie op, installeert en bouwt, vernieuwt de app en het
+automatisch starten, herstart de dienst en controleert dat hij weer draait.
+`.env.local` en `data/` blijven altijd staan.
 
 ## Configuratie (omgevingsvariabelen, optioneel)
 
 Zet deze in `.env.local` in de projectroot (nooit in git, zie `.env.local.example`
 voor een kant-en-klaar sjabloon) — `start.sh` leest dat bestand automatisch in.
+Na een wijziging: de dienst herstarten (bijvoorbeeld met `./update.sh`).
 
 | Variabele | Standaard | Betekenis |
 |---|---|---|
 | `PORT` | `4173` | Poort van de webserver |
-| `POLL_INTERVAL_MS` | `180000` (3 min) | Ververssnelheid |
+| `POLL_INTERVAL_MS` | `30000` (30 s) | Ververssnelheid |
 | `FANTASTICAL_MCP_PATH` | pad naar de geïnstalleerde extensie | Alleen nodig als die ergens anders staat |
 | `ICS_FEED_URL` | (leeg) | Activeert de ICS-fallback met deze feed-URL |
 | `ALLOWED_CALENDAR_NAMES` | `Privé,School,Hogeschool Utrecht` | De allowlist (komma-gescheiden) — zie hieronder |
@@ -417,15 +355,16 @@ niets in de code aangepast te worden.
    via Instellingen → Extensions de "Fantastical"-extensie aan. Dat zet de
    MCP-server-binary neer op het pad dat `config.js` standaard verwacht
    (`~/Library/Application Support/Claude/Claude Extensions/...`) — Claude
-   hoeft daarna niet open te staan, Planning Cockpit spawnt die binary zelf.
+   hoeft daarna niet open te staan, de cockpit start die binary zelf. Werkt de
+   koppeling niet, dan toont de cockpit bovenaan een gele melding.
 2. **Code overzetten**: kloon de (private) GitHub-repo op die Mac — daarvoor
    moet dat account óf inloggen met jouw GitHub-account, óf als
    "Collaborator" toegevoegd worden via GitHub.com → repo → Settings →
    Collaborators. Zonder GitHub kan de map ook gewoon gekopieerd worden
    (AirDrop/USB), dan mis je alleen versiebeheer.
 3. **Dependencies**: `.runtime/`, `node_modules/`, `web/dist/` en `data/*.json`
-   staan bewust niet in git. Heeft die Mac al Node.js (v20+)? Dan volstaat
-   `npm install && npm run build && npm run start` in de projectroot. Anders
+   staan bewust niet in git. Heeft die Mac Node.js 22 of nieuwer (nodejs.org)?
+   Dan doet `start.sh` (of de app) de rest bij de eerste start. Anders
    kan `.runtime/node` net zo gevuld worden als hier: een portable
    Node.js-build (van nodejs.org, tar.gz voor macOS arm64/x64) uitpakken naar
    `.runtime/node` — of gewoon Node.js normaal installeren, dat werkt net zo
@@ -438,9 +377,8 @@ niets in de code aangepast te worden.
    agenda's die niet exact matchen worden bewust hard geweerd (fail-closed,
    zie "Welke agenda's zijn zichtbaar" hieronder) — geen bug, maar de bedoelde
    veilige default.
-5. **Starten**: `./start.sh`, en optioneel de LaunchAgent installeren (zie
-   "Altijd actief houden" hierboven — hernoem het `.plist`-bestand en het
-   label erin naar iets unieks voor dat toestel).
+5. **Starten**: `./maak-app.sh`. Dat maakt de app, opent hem en zet het
+   automatisch starten aan. Klik op OK als macOS om toegang tot de map vraagt.
 
 ## Schrijftoegang
 

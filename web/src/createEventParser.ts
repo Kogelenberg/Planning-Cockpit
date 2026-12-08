@@ -13,7 +13,6 @@ export interface ParsedNewEvent {
 
 const AM_MARKER = /\b(?:'?s\s?)?ochtends\b|\bmorgens\b/i;
 const PM_MARKER = /\b(?:'?s\s?)?middags\b|\b(?:'?s\s?)?avonds\b/i;
-const TOMORROW_MARKER = /\bmorgen\b/i;
 const TODAY_MARKER = /\bvandaag\b/i;
 const YESTERDAY_MARKER = /\bgisteren\b/i;
 const MORNING_TODAY_MARKER = /\bvan(?:och|mor)(?:tend|gen)\b/i;
@@ -80,21 +79,27 @@ interface TimeMatch {
   minute: number;
 }
 
+function validTime(full: string, hour: number, minute: number): TimeMatch | null {
+  // "om 25" of "13:75" is geen tijd: liever niets herkennen dan een rare tijd.
+  if (hour > 23 || minute > 59) return null;
+  return { full, hour, minute };
+}
+
 function matchTime(text: string): TimeMatch | null {
   let m = text.match(/\bom\s+(\d{1,2})[:.](\d{2})\b/i);
-  if (m) return { full: m[0], hour: Number(m[1]), minute: Number(m[2]) };
+  if (m) return validTime(m[0], Number(m[1]), Number(m[2]));
 
   m = text.match(/\bom\s+(\d{1,2})\s*u(?:ur)?\b/i);
-  if (m) return { full: m[0], hour: Number(m[1]), minute: 0 };
+  if (m) return validTime(m[0], Number(m[1]), 0);
 
   m = text.match(/\b(\d{1,2})[:.](\d{2})\b/);
-  if (m) return { full: m[0], hour: Number(m[1]), minute: Number(m[2]) };
+  if (m) return validTime(m[0], Number(m[1]), Number(m[2]));
 
   m = text.match(/\b(\d{1,2})\s*u(?:ur)?\b/i);
-  if (m) return { full: m[0], hour: Number(m[1]), minute: 0 };
+  if (m) return validTime(m[0], Number(m[1]), 0);
 
   m = text.match(/\bom\s+(\d{1,2})\b/i);
-  if (m) return { full: m[0], hour: Number(m[1]), minute: 0 };
+  if (m) return validTime(m[0], Number(m[1]), 0);
 
   return null;
 }
@@ -105,32 +110,67 @@ function addDays(date: Date, days: number): Date {
   return d;
 }
 
+function startOfDay(date: Date): Date {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+export type DayPart = 'morning' | 'afternoon';
+
+export interface DayMatch {
+  full: string;
+  day: Date;
+  part?: DayPart;
+}
+
+const WEEKDAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+
 /**
- * Lost het "om 5:00"-probleem op: Fantastical's eigen parser neemt zulke uren
- * altijd letterlijk (05:00) en schuift stilzwijgend door naar morgenvroeg als
- * dat al voorbij is — voor een dagelijkse planning is dat vrijwel nooit de
- * bedoeling. Zonder expliciete 's ochtends/'s middags-aanduiding kiezen we
- * daarom de eerstvolgende van {H:00, H+12:00} die nog in de toekomst ligt; zijn
- * ze allebei al voorbij, dan gaan we naar morgen — met een voorkeur voor de
- * middag/avond-variant bij lage uren (1-6), omdat dat de gebruikelijke
- * belafspraak-uren zijn.
+ * Herkent een dag in de tekst: "morgen", "morgenochtend", "morgenmiddag",
+ * "overmorgen", een weekdag ("maandag", "volgende dinsdag": de eerstvolgende,
+ * nooit vandaag zelf) en "volgende week" (de maandag erna). "Vandaag" telt
+ * niet: dat is gewoon de standaard.
  */
-function resolveAmbiguousHour(hour: number, minute: number, now: Date, base: Date): Date {
-  if (hour >= 13 || hour === 0 || hour === 12) {
-    const target = new Date(base);
-    target.setHours(hour, minute, 0, 0);
-    return target <= now ? addDays(target, 1) : target;
+export function matchDay(text: string, now: Date): DayMatch | null {
+  const today = startOfDay(now);
+  let m = text.match(/\bovermorgen\b/i);
+  if (m) return { full: m[0], day: addDays(today, 2) };
+
+  m = text.match(/\bmorgen(ochtend|middag|avond)?\b/i);
+  if (m) {
+    const part = m[1] ? (m[1].toLowerCase() === 'ochtend' ? 'morning' : 'afternoon') : undefined;
+    return { full: m[0], day: addDays(today, 1), part };
   }
 
-  const literal = new Date(base);
-  literal.setHours(hour, minute, 0, 0);
-  const pm = new Date(base);
-  pm.setHours(hour + 12, minute, 0, 0);
+  m = text.match(new RegExp(`\\b(?:volgende\\s+|aanstaande\\s+)?(${WEEKDAYS.join('|')})\\b`, 'i'));
+  if (m) {
+    const target = WEEKDAYS.indexOf(m[1].toLowerCase());
+    let diff = (target - today.getDay() + 7) % 7;
+    if (diff === 0) diff = 7;
+    return { full: m[0], day: addDays(today, diff) };
+  }
 
-  const futureCandidates = [literal, pm].filter((d) => d > now).sort((a, b) => +a - +b);
-  if (futureCandidates.length > 0) return futureCandidates[0];
+  m = text.match(/\bvolgende\s+week\b/i);
+  if (m) {
+    const diff = ((1 - today.getDay() + 7) % 7) || 7;
+    return { full: m[0], day: addDays(today, diff) };
+  }
 
-  return addDays(hour >= 1 && hour <= 6 ? pm : literal, 1);
+  return null;
+}
+
+/**
+ * Een uur zonder ochtend/middag-aanduiding, voor vandaag: 1 tot en met 6 is
+ * bijna altijd de middag ("om 3" = 15:00), 7 tot en met 12 de ochtend of het
+ * middaguur, en vanaf 13 staat het er al letterlijk. Is dat moment vandaag al
+ * voorbij, dan wordt het dezelfde tijd morgen.
+ */
+function resolveTodayHour(hour: number, minute: number, now: Date): Date {
+  const h = hour >= 1 && hour <= 6 ? hour + 12 : hour;
+  const target = new Date(now);
+  target.setHours(h, minute, 0, 0);
+  return target <= now ? addDays(target, 1) : target;
 }
 
 export function parseNewEventInput(text: string, now: Date): ParsedNewEvent | null {
@@ -144,12 +184,16 @@ export function parseNewEventInput(text: string, now: Date): ParsedNewEvent | nu
   const timeMatch = matchTime(text);
   if (!timeMatch) return null;
 
+  const dayMatch = matchDay(text, now);
+
   // Iets wat al gebeurd is invoeren ("vanochtend", "gisteren", "gebeld met Jan
   // om 10:00"): dan nooit doorschuiven naar de toekomst — anders belandt een
   // afspraak van vanochtend ineens vanavond of morgen, en lijkt hij van het
   // dashboard van vandaag te "verdwijnen" terwijl hij wel in Fantastical staat.
+  // Staat er een dag in de toekomst bij ("Jan gebeld, morgen om 10
+  // terugbellen"), dan gaat die voor.
   const isYesterday = YESTERDAY_MARKER.test(text);
-  if (isYesterday || LOGGED_TODAY_MARKER.test(text) || PAST_TENSE_MARKER.test(text)) {
+  if (!dayMatch && (isYesterday || LOGGED_TODAY_MARKER.test(text) || PAST_TENSE_MARKER.test(text))) {
     let hour = timeMatch.hour;
     if (MORNING_TODAY_MARKER.test(text) || AM_MARKER.test(text)) {
       // letterlijk: ochtend
@@ -172,34 +216,33 @@ export function parseNewEventInput(text: string, now: Date): ParsedNewEvent | nu
     return loggedTitle ? { title: loggedTitle, targetStart: logged } : null;
   }
 
-  const isTomorrow = TOMORROW_MARKER.test(text);
-  const isAm = AM_MARKER.test(text);
-  const isPm = PM_MARKER.test(text);
-
-  const base = isTomorrow ? addDays(now, 1) : new Date(now);
+  const isAm = AM_MARKER.test(text) || dayMatch?.part === 'morning';
+  const isPm = PM_MARKER.test(text) || dayMatch?.part === 'afternoon';
 
   let targetStart: Date;
-  if (isTomorrow) {
-    targetStart = new Date(base);
+  if (dayMatch) {
+    // Een andere dag: de tijd zoals getypt, met "om 3" als 15:00.
     let hour = timeMatch.hour;
     if (isPm && hour < 12) hour += 12;
+    else if (!isAm && hour >= 1 && hour <= 6) hour += 12;
+    targetStart = new Date(dayMatch.day);
     targetStart.setHours(hour, timeMatch.minute, 0, 0);
   } else if (isAm) {
-    targetStart = new Date(base);
+    targetStart = new Date(now);
     targetStart.setHours(timeMatch.hour, timeMatch.minute, 0, 0);
     if (targetStart <= now) targetStart = addDays(targetStart, 1);
   } else if (isPm) {
-    targetStart = new Date(base);
+    targetStart = new Date(now);
     const hour = timeMatch.hour < 12 ? timeMatch.hour + 12 : timeMatch.hour;
     targetStart.setHours(hour, timeMatch.minute, 0, 0);
     if (targetStart <= now) targetStart = addDays(targetStart, 1);
   } else {
-    targetStart = resolveAmbiguousHour(timeMatch.hour, timeMatch.minute, now, base);
+    targetStart = resolveTodayHour(timeMatch.hour, timeMatch.minute, now);
   }
 
   const title = text
     .replace(timeMatch.full, ' ')
-    .replace(TOMORROW_MARKER, ' ')
+    .replace(dayMatch?.full ?? '\u0000', ' ')
     .replace(TODAY_MARKER, ' ')
     .replace(AM_MARKER, ' ')
     .replace(PM_MARKER, ' ')

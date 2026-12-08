@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { config, ensureDataDir } from './config.js';
 
 /**
@@ -11,30 +12,50 @@ import { config, ensureDataDir } from './config.js';
  */
 const PID_FILE = path.join(path.dirname(config.dataFile), 'server.pid');
 
-function isProcessAlive(pid) {
+/** Leeft dit proces én is het echt de cockpit? (Na een herstart van de Mac
+ * kan een oud pid-nummer bij een heel ander programma horen.) */
+function isCockpitProcess(pid) {
   try {
     process.kill(pid, 0);
-    return true;
+  } catch {
+    return false;
+  }
+  try {
+    const command = execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf-8' });
+    return command.includes('src/index.js');
   } catch {
     return false;
   }
 }
 
+function claimPidFile() {
+  // 'wx' faalt als het bestand al bestaat: zo kunnen twee gelijktijdige starts
+  // nooit allebei doorgaan.
+  fs.writeFileSync(PID_FILE, String(process.pid), { flag: 'wx' });
+}
+
 export function ensureSingleInstance() {
   ensureDataDir();
 
-  if (fs.existsSync(PID_FILE)) {
+  try {
+    claimPidFile();
+  } catch {
     const existingPid = Number(fs.readFileSync(PID_FILE, 'utf-8').trim());
-    if (existingPid && existingPid !== process.pid && isProcessAlive(existingPid)) {
+    if (existingPid && existingPid !== process.pid && isCockpitProcess(existingPid)) {
       console.error(
-        `Er draait al een Planning Cockpit-proces (pid ${existingPid}). Sluit dat eerst af (bv. \`kill ${existingPid}\`) voordat je een nieuwe start.`
+        `Er draait al een Cockpit-proces (pid ${existingPid}). Sluit dat eerst af (bv. \`kill ${existingPid}\`) voordat je een nieuwe start.`
       );
       process.exit(1);
     }
-    // Bestaand bestand hoort bij een proces dat niet meer leeft — veilig te overschrijven.
+    // Verouderd bestand (proces bestaat niet meer): weghalen en opnieuw claimen.
+    fs.rmSync(PID_FILE, { force: true });
+    try {
+      claimPidFile();
+    } catch {
+      console.error('Er start op dit moment al een ander Cockpit-proces.');
+      process.exit(1);
+    }
   }
-
-  fs.writeFileSync(PID_FILE, String(process.pid));
 
   const cleanup = () => {
     try {

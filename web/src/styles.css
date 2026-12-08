@@ -70,8 +70,7 @@ button {
 .header {
   display: flex;
   align-items: center;
-  /* Tijd en +-knop staan direct naast de begroeting, niet helemaal rechts aan
-     de rand: zo blijft alles in beeld in een smal venster. */
+  /* Klok en datum links, de +-knop rechts in lijn met de rechter tegel. */
   justify-content: flex-start;
   flex-wrap: wrap;
   column-gap: 40px;
@@ -103,11 +102,6 @@ button {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   color: var(--brand);
-}
-
-/* Met zijkolom ("Nog te bellen") eindigt de hoofdkolom 300px + 24px eerder. */
-.header.has-side {
-  padding-right: calc(40px + 324px);
 }
 
 .header-time {
@@ -146,6 +140,19 @@ button {
   box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.35);
 }
 
+/* Melding als de agenda niet ververst (Fantastical dicht, dienst onbereikbaar). */
+.problem-banner {
+  max-width: 1060px;
+  margin: 0 auto 16px;
+  width: calc(100% - 80px);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: #fff4cc;
+  border: 1px solid #e8d48a;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
 /* ---------- Layout ---------- */
 
 .main {
@@ -158,12 +165,6 @@ button {
   margin: 0 auto;
   padding: 0 40px 32px;
   min-height: 0;
-}
-
-/* De zijkolom ("Nog te bellen") bestaat alleen als er iets in staat; anders neemt
-   de hoofdkolom de hele breedte. */
-.main.has-side {
-  grid-template-columns: 1fr 300px;
 }
 
 .main-column {
@@ -789,6 +790,15 @@ button {
   color: var(--text-primary);
 }
 
+.detail-panel:focus {
+  outline: none;
+}
+
+.detail-section-first {
+  border-top: none !important;
+  padding-top: 0 !important;
+}
+
 .detail-section {
   display: flex;
   flex-direction: column;
@@ -921,26 +931,38 @@ button {
 
 /* ---------- Follow-ups ---------- */
 
+/* Een smalle strook onder Nu/Volgende/Daarna (alleen als er iets in staat). */
 .followups-panel {
   flex: none;
-  max-height: 160px;
+  padding: 14px 24px 12px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
+.followups-panel .panel-title {
+  margin-bottom: 6px;
+}
+
 .followups {
   list-style: none;
-  margin: 0;
+  margin: 0 -8px;
   padding: 0;
+  max-height: 104px;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  column-gap: 12px;
+  row-gap: 2px;
+}
+
+.followups > li {
+  align-self: start;
 }
 
 .followups-row {
   width: 100%;
+  justify-content: flex-start;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1047,8 +1069,15 @@ button {
 */
 
 @media (max-width: 980px) {
-  .header,
-  .header.has-side {
+  /* In een smaller venster scrolt de pagina gewoon mee, zodat tijdlijn en
+     dagoverzicht altijd een bruikbare hoogte houden. */
+  .app {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .header {
     padding: 24px 28px 16px;
     column-gap: 28px;
   }
@@ -1057,22 +1086,27 @@ button {
     font-size: 38px;
   }
 
-  .main,
-  .main.has-side {
-    grid-template-columns: 1fr;
+  .main {
     padding: 0 28px 28px;
   }
 
-  .nownext {
-    grid-template-columns: 1fr;
+  .timeline-panel {
+    min-height: 340px;
+  }
+
+  .daylist-panel {
+    min-height: 220px;
+  }
+
+  .problem-banner {
+    width: auto;
+    margin: 0 28px 16px;
   }
 }
 
 @media (max-width: 700px) {
-  .app {
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
+  .nownext {
+    grid-template-columns: 1fr;
   }
 
   .header {
@@ -1099,13 +1133,6 @@ button {
     padding: 16px;
   }
 
-  .timeline-panel {
-    min-height: 320px;
-  }
-
-  .daylist-panel {
-    min-height: 200px;
-  }
 }
 
 /* ---------- Afvinken ---------- */

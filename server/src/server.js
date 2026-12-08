@@ -10,7 +10,7 @@ import {
   patchRawEvent,
   noteDoneToggle,
 } from './eventStore.js';
-import { setNote, getAnnotation, setRescheduleHistory, clearRescheduleHistory } from './annotations.js';
+import { setNote, getAnnotation, setRescheduleHistory, clearRescheduleHistory, setKeptByUser } from './annotations.js';
 import { modifyCalendarItem, createCalendarItem } from './mcpClient.js';
 import { formatWhenRange, isoDateTime } from './whenFormat.js';
 import { classifyEvent, classifyDurationMinutes, isBusyBlockingEvent, withDoneMark, stripMovedMark } from './classify.js';
@@ -70,6 +70,9 @@ function findBlockingConflict({ start, end, excludeId }) {
     }) || null
   );
 }
+
+// Langer dan een dag is nooit de bedoeling (voorkomt per ongeluk een afspraak over meerdere dagen).
+const MAX_DURATION_MINUTES = 24 * 60;
 
 export function createApp() {
   const app = express();
@@ -136,10 +139,10 @@ export function createApp() {
     // verzet-acties consistent blijft met wat er nu daadwerkelijk gepland staat
     // — tenzij de pagina bewust een andere duur meegeeft (tijdbalk met begin
     // én eind).
-    const requestedMinutes = Number(durationMinutes);
+    const requestedMinutes = Math.round(Number(durationMinutes));
     const durationMs =
       requestedMinutes > 0
-        ? requestedMinutes * 60000
+        ? Math.min(requestedMinutes, MAX_DURATION_MINUTES) * 60000
         : new Date(current.end).getTime() - new Date(current.start).getTime();
     const newEnd = new Date(newStart.getTime() + durationMs);
 
@@ -244,7 +247,10 @@ export function createApp() {
       return res.json(getState());
     }
     const current = findEventById(id);
-    if (current && !isCalendarAllowed(current.calendarId)) {
+    if (!current) {
+      return res.status(404).json({ error: 'Afspraak niet gevonden' });
+    }
+    if (!isCalendarAllowed(current.calendarId)) {
       return res.status(403).json({ error: 'Deze agenda mag niet gewijzigd worden.' });
     }
 
@@ -260,6 +266,8 @@ export function createApp() {
     }
 
     clearRescheduleHistory(id);
+    // Bewust teruggezet: de automatisering verplaatst hem niet nog eens.
+    setKeptByUser(id, existing.history.originalStart);
     updatePinnedEvent(id, {
       start: existing.history.originalStart,
       end: existing.history.originalEnd,
@@ -288,6 +296,9 @@ export function createApp() {
     if (Number.isNaN(start.getTime())) {
       return res.status(400).json({ error: 'targetStart is geen geldige datum/tijd' });
     }
+    if (start.getTime() < Date.now() - 5 * 60000) {
+      return res.status(400).json({ error: 'Deze tijd is al voorbij — kies een latere tijd of een andere dag.' });
+    }
 
     // Kies de opgegeven agenda, of val terug op de standaard — in beide
     // gevallen moet die zowel op de allowlist staan ALS schrijfbaar zijn
@@ -308,7 +319,10 @@ export function createApp() {
     const type = classifyEvent(title, undefined, config);
     // Een expliciet meegegeven durationMinutes (tijdbalk) wint altijd; anders de
     // standaardduur op basis van de titel (zie defaultDurationMinutes).
-    const duration = Number(durationMinutes) > 0 ? Number(durationMinutes) : defaultDurationMinutes(title);
+    const duration =
+      Number(durationMinutes) > 0
+        ? Math.min(Math.round(Number(durationMinutes)), MAX_DURATION_MINUTES)
+        : defaultDurationMinutes(title);
     const end = new Date(start.getTime() + duration * 60000);
 
     // Mag niet bovenop een ander belletje/gesprek gepland worden (zie
@@ -339,10 +353,16 @@ export function createApp() {
     // en verknoeit dan zowel de datum ALS de titel (bv. "interview met Jan"
     // wordt "interview met" — "Jan" verdwijnt). Daarom hier ook expliciet de
     // titel opnieuw meegeven, niet alleen `when`.
+    const fix = { id: created.id, title: title.trim(), when: formatWhenRange(start, end) };
     try {
-      await modifyCalendarItem({ id: created.id, title: title.trim(), when: formatWhenRange(start, end) });
+      await modifyCalendarItem(fix);
     } catch {
-      // Negeren; het item bestaat, alleen titel/duur konden niet gecorrigeerd worden.
+      // Eén keer opnieuw proberen; lukt dat ook niet, dan in elk geval loggen.
+      try {
+        await modifyCalendarItem(fix);
+      } catch (err) {
+        console.error(`[aanmaken] Titel/tijd van "${fix.title}" vastzetten mislukt (${fix.when}):`, err.message);
+      }
     }
 
     // Fantastical's queryCalendarItems (met lege zoekterm, zie calendarService.js)
@@ -370,7 +390,14 @@ export function createApp() {
 
 export function startServer() {
   const app = createApp();
-  return app.listen(config.port, () => {
-    console.log(`Planning cockpit draait op http://localhost:${config.port}`);
+  // Alleen bereikbaar vanaf deze Mac zelf, niet voor anderen op hetzelfde wifi.
+  const server = app.listen(config.port, '127.0.0.1', (err) => {
+    if (err) return;
+    console.log(`Cockpit draait op http://localhost:${config.port}`);
   });
+  server.on('error', (err) => {
+    console.error(`De cockpit kon poort ${config.port} niet openen: ${err.message}`);
+    process.exit(1);
+  });
+  return server;
 }

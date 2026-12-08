@@ -9,6 +9,9 @@ export interface CalendarEvent {
   calendarId: string;
   calendarName: string;
   isAllDay: boolean;
+  // Alleen op het scherm: een getimede afspraak van meer dan 12 uur, die we
+  // als 'hele dag' tonen (zie App.tsx).
+  multiDay?: boolean;
   location?: string;
   type: EventType;
   note?: string;

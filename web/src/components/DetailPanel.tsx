@@ -8,6 +8,7 @@ import { TypeBadge } from './TypeBadge';
 import { DatePicker } from './DatePicker';
 import { StartTimeInput } from './StartTimeInput';
 import { DoneCheck } from './DoneCheck';
+import { useOverlayClose } from './useOverlayClose';
 
 const dayTimeFormatter = new Intl.DateTimeFormat('nl-NL', {
   weekday: 'long',
@@ -19,6 +20,11 @@ const dayTimeFormatter = new Intl.DateTimeFormat('nl-NL', {
 
 const shortDayFormatter = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 const pickedDayFormatter = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function formatDurationLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  return `${minutes / 60} uur`;
+}
 
 function isToday(date: Date, now: Date): boolean {
   return date.toDateString() === now.toDateString();
@@ -47,9 +53,18 @@ interface PickedSlot {
   startMin: number;
 }
 
-function slotFromEvent(event: CalendarEvent): PickedSlot {
+/** Start op de eigen dag en tijd van de afspraak; ligt die dag al achter ons, dan op vandaag. */
+function slotFromEvent(event: CalendarEvent, now: Date): PickedSlot {
   const start = new Date(event.start);
-  return { day: startOfDay(start), startMin: minutesOfDay(start) };
+  const day = startOfDay(start) < startOfDay(now) ? startOfDay(now) : startOfDay(start);
+  return { day, startMin: minutesOfDay(start) };
+}
+
+/** "di 8 dec 03:00 – wo 9 dec 04:00" voor een afspraak over meerdere dagen. */
+function formatSpan(event: CalendarEvent): string {
+  const start = new Date(event.start);
+  const end = new Date(event.end);
+  return `${shortDayFormatter.format(start)} ${formatTime(event.start)} – ${shortDayFormatter.format(end)} ${formatTime(event.end)}`;
 }
 
 export function DetailPanel({
@@ -68,11 +83,14 @@ export function DetailPanel({
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<PickedSlot | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [noteMessage, setNoteMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const saveTimer = useRef<number | null>(null);
   // Wijst steeds naar de nieuwste "verzet naar gekozen dag + tijd"-actie, zodat
   // de Enter-luisteraar hieronder nooit met een verouderde stand werkt.
   const submitRef = useRef<() => void>(() => {});
+  const panelRef = useRef<HTMLElement | null>(null);
+  const overlay = useOverlayClose(onClose);
 
   // Enter doet overal in dit paneel hetzelfde als de knop "Zet op ... om ...":
   // ook nadat je op een dag in de kalender hebt geklikt (dan staat de cursor niet
@@ -84,6 +102,8 @@ export function DetailPanel({
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
       const target = e.target as HTMLElement | null;
+      // Alleen toetsen die in dit paneel gebeuren (of nergens in het bijzonder).
+      if (target && target !== document.body && !panelRef.current?.contains(target)) return;
       if (target?.closest('textarea')) return;
       if (target?.closest('button') && !target.closest('.datepicker-grid')) return;
       e.preventDefault();
@@ -95,8 +115,11 @@ export function DetailPanel({
 
   useEffect(() => {
     setNote(event?.note ?? '');
-    setPicked(event && !event.isAllDay ? slotFromEvent(event) : null);
+    setPicked(event && !event.isAllDay ? slotFromEvent(event, new Date()) : null);
+    // Focus in het paneel, zodat toetsen (Enter, Escape) hier terechtkomen.
+    if (event) window.setTimeout(() => panelRef.current?.focus(), 0);
     setMessage(null);
+    setNoteMessage(null);
     setIsSaving(false);
   }, [event?.id]);
 
@@ -113,6 +136,7 @@ export function DetailPanel({
   // lokale weergave-truc.
   function handleNoteChange(value: string) {
     setNote(value);
+    setNoteMessage(null);
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       saveNote(event!.id, value);
@@ -120,6 +144,13 @@ export function DetailPanel({
   }
 
   async function runReschedule(targetStart: Date, reason: string, durationMinutes?: number) {
+    if (isSaving) return;
+    if (targetStart.getTime() < Date.now() - 60000) {
+      setMessage(
+        `${formatTime(targetStart.toISOString())} op ${pickedDayFormatter.format(targetStart)} is al voorbij — kies een latere tijd, of een andere dag (bijvoorbeeld Morgen).`
+      );
+      return;
+    }
     setIsSaving(true);
     setMessage(null);
     const result = await rescheduleEvent(event!.id, { targetStart: targetStart.toISOString(), reason, durationMinutes });
@@ -134,13 +165,14 @@ export function DetailPanel({
   // Expliciete knop/Enter: forceert het verzetten op basis van de huidige
   // notitietekst, slaat de notitie meteen op (niet pas na de debounce).
   async function handleApplyNoteReschedule() {
+    if (isSaving) return;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveNote(event!.id, note);
-    const parsed = parseRescheduleInstruction(note, new Date(event!.start), new Date());
+    const parsed = event!.isAllDay ? null : parseRescheduleInstruction(note, new Date(event!.start), new Date());
     if (parsed) {
       await runReschedule(parsed.targetStart, parsed.reason);
     } else {
-      setMessage('Geen tijd of datum herkend in de notitie — gebruik de knoppen hieronder om te verzetten.');
+      setNoteMessage('Notitie opgeslagen. Er stond geen tijd of dag in om de afspraak naar te verzetten.');
     }
   }
 
@@ -153,7 +185,7 @@ export function DetailPanel({
 
   function handlePreset(deltaMinutes: number) {
     const target = new Date(new Date(event!.start).getTime() + deltaMinutes * 60000);
-    runReschedule(target, `${deltaMinutes} min vertraagd`);
+    runReschedule(target, `${formatDurationLabel(deltaMinutes)} later gezet`);
   }
 
   // Morgen/Overmorgen slaan direct op (anders dan een dag in de kalender
@@ -161,12 +193,17 @@ export function DetailPanel({
   function handleDayPreset(label: string, days: number) {
     if (!picked) return;
     const target = dateAtMinutes(addDays(startOfDay(now), days), picked.startMin);
-    runReschedule(target, `${label.toLowerCase()} verzet`);
+    runReschedule(target, `Naar ${label.toLowerCase()} verzet`);
   }
 
   function handlePickedSubmit() {
     if (!picked || isSaving || event!.isAllDay) return;
     const target = dateAtMinutes(picked.day, picked.startMin);
+    // Niets veranderd (bv. Enter direct na het openen): niets naar Fantastical sturen.
+    if (target.getTime() === new Date(event!.start).getTime()) {
+      onClose();
+      return;
+    }
     if (target.getTime() < now.getTime() - 60000) {
       setMessage(
         `${formatMinutes(picked.startMin)} op ${pickedDayFormatter.format(picked.day)} is al voorbij — kies een latere tijd, of een andere dag (bijvoorbeeld Morgen).`
@@ -191,15 +228,24 @@ export function DetailPanel({
   }
 
   return (
-    <div className="detail-overlay" onClick={onClose}>
-      <aside className="detail-panel" onClick={(e) => e.stopPropagation()}>
+    <div className="detail-overlay" {...overlay}>
+      <aside
+        className="detail-panel"
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <button className="detail-close" onClick={onClose} aria-label="Sluiten">
           ✕
         </button>
         <TypeBadge type={event.type} />
         <h2 className="detail-title">{title}</h2>
         <p className="detail-time">
-          {event.isAllDay
+          {event.multiDay
+            ? formatSpan(event)
+            : event.isAllDay
             ? 'Hele dag'
             : isToday(new Date(event.start), now)
               ? `${formatTime(event.start)} – ${formatTime(event.end)}`
@@ -244,8 +290,9 @@ export function DetailPanel({
             rows={3}
           />
           <button className="note-apply-button" onClick={handleApplyNoteReschedule} disabled={!note.trim() || isSaving}>
-            Pas verzet toe uit notitie
+            Verzet volgens notitie
           </button>
+          {noteMessage && <p className="detail-auto-message">{noteMessage}</p>}
         </div>
 
         {!event.isAllDay && picked && (
@@ -301,6 +348,11 @@ export function DetailPanel({
               Zet op {pickedDayFormatter.format(picked.day)} om {formatMinutes(picked.startMin)}
             </button>
           </div>
+        )}
+        {event.multiDay && (
+          <p className="detail-hint">
+            Deze afspraak loopt over meerdere dagen. Klopt dat niet, pas hem dan aan in Fantastical.
+          </p>
         )}
         {(event.isAllDay || !picked) && message && <p className="detail-auto-message">{message}</p>}
       </aside>

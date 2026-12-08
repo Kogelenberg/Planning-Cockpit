@@ -7,18 +7,15 @@ export function Header({
   lastUpdated,
   hasError,
   connected,
-  hasSide,
 }: {
   now: Date;
   onAddEvent: () => void;
   lastUpdated: string | null;
   hasError: boolean;
   connected: boolean;
-  /** Staat er een zijkolom naast de tegels? Dan sluit de +-knop aan bij de rechter tegel. */
-  hasSide: boolean;
 }) {
   return (
-    <header className={`header ${hasSide ? 'has-side' : ''}`}>
+    <header className="header">
       <div className="header-time">
         <div className="header-clock">{formatClock(now)}</div>
         <div className="header-meta">

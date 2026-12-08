@@ -27,14 +27,6 @@ export function formatTime(iso: string): string {
   return timeFormatter.format(new Date(iso));
 }
 
-export function greeting(now: Date): string {
-  const hour = now.getHours();
-  if (hour < 6) return 'Goedenacht';
-  if (hour < 12) return 'Goedemorgen';
-  if (hour < 18) return 'Goedemiddag';
-  return 'Goedenavond';
-}
-
 function startOfDay(date: Date): Date {
   const d = new Date(date);
   d.setHours(0, 0, 0, 0);
@@ -68,8 +60,11 @@ export function getEventStatus(event: CalendarEvent, now: Date, nextEventId: str
 }
 
 export function findCurrentEvent(events: CalendarEvent[], now: Date): CalendarEvent | null {
-  const timed = events.filter((e) => !e.isAllDay);
-  return timed.find((e) => new Date(e.start) <= now && now < new Date(e.end)) || null;
+  // Lopen er meerdere tegelijk, dan de laatst begonnen (meestal de korte
+  // afspraak die nu echt speelt, niet een lang blok eromheen).
+  const running = events.filter((e) => !e.isAllDay && new Date(e.start) <= now && now < new Date(e.end));
+  running.sort((a, b) => +new Date(b.start) - +new Date(a.start));
+  return running[0] ?? null;
 }
 
 /** De eerstvolgende `count` nog-niet-begonnen afspraken, chronologisch — gebruikt voor "Volgende" + "Daarna". */
@@ -88,7 +83,7 @@ export function countdownLabel(target: Date, now: Date): string {
   if (totalMinutes < 60) return `over ${totalMinutes} min`;
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return minutes === 0 ? `over ${hours}u` : `over ${hours}u ${minutes}m`;
+  return minutes === 0 ? `over ${hours} uur` : `over ${hours} uur ${minutes} min`;
 }
 
 export function relativeUpdated(lastUpdated: string | null, now: Date): string {

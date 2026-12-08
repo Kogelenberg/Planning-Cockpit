@@ -13,6 +13,21 @@ export function subscribeToState(
   let source: EventSource | null = null;
   let reconnectTimer: number | null = null;
   let stopped = false;
+  let hadError = false;
+
+  // Na een herstart van de dienst (bv. na ./update.sh) kan er een nieuwe versie
+  // van de pagina klaarstaan: dan herladen we, zodat een venster dat de hele
+  // dag openstaat vanzelf bijgewerkt wordt.
+  async function reloadIfNewVersion() {
+    const current = document.querySelector<HTMLScriptElement>('script[type="module"][src]');
+    if (!current) return;
+    try {
+      const html = await (await fetch('/', { cache: 'no-store' })).text();
+      if (!html.includes(new URL(current.src).pathname)) window.location.reload();
+    } catch {
+      // Dienst nog niet helemaal terug; de volgende keer opnieuw.
+    }
+  }
 
   function connect() {
     if (stopped) return;
@@ -20,6 +35,10 @@ export function subscribeToState(
 
     source.addEventListener('state', (event) => {
       onConnectionChange?.(true);
+      if (hadError) {
+        hadError = false;
+        reloadIfNewVersion();
+      }
       try {
         onState(JSON.parse((event as MessageEvent).data));
       } catch {
@@ -28,6 +47,7 @@ export function subscribeToState(
     });
 
     source.onerror = () => {
+      hadError = true;
       onConnectionChange?.(false);
       source?.close();
       source = null;

@@ -104,6 +104,11 @@ button {
   color: var(--text-primary);
 }
 
+/* Met zijkolom ("Nog te bellen") eindigt de hoofdkolom 300px + 24px eerder. */
+.header.has-side {
+  padding-right: calc(40px + 324px);
+}
+
 .header-time {
   display: flex;
   flex-direction: column;
@@ -115,22 +120,17 @@ button {
   padding: 0 2px;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  /* Op één lijn met de datum onder de begroeting. */
-  margin-bottom: 2px;
-}
-
 .header-add-button {
-  width: 44px;
-  height: 44px;
+  /* Rechtsboven in de kop, in lijn met de rechterrand van de rechter tegel. */
+  margin-left: auto;
+  margin-bottom: 2px;
+  width: 56px;
+  height: 56px;
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
   border: none;
-  font-size: 24px;
+  font-size: 32px;
   font-weight: 500;
   line-height: 1;
   display: flex;
@@ -1046,7 +1046,8 @@ button {
 */
 
 @media (max-width: 980px) {
-  .header {
+  .header,
+  .header.has-side {
     padding: 24px 28px 16px;
     column-gap: 28px;
   }

@@ -124,6 +124,7 @@ export default function App() {
         lastUpdated={state.lastUpdated}
         hasError={Boolean(state.lastError)}
         connected={connected}
+        hasSide={followUps.length > 0}
       />
       <main className={`main ${followUps.length > 0 ? 'has-side' : ''}`}>
         <div className="main-column main-column-primary">

@@ -66,7 +66,12 @@ button {
 .header {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
+  /* Tijd en +-knop staan direct naast de begroeting, niet helemaal rechts aan
+     de rand: zo blijft alles in beeld in een smal venster. */
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: 40px;
+  row-gap: 8px;
   max-width: 1140px;
   width: 100%;
   margin: 0 auto;
@@ -98,6 +103,8 @@ button {
   display: flex;
   align-items: center;
   gap: 18px;
+  /* Op één lijn met de datum onder de begroeting. */
+  margin-bottom: 2px;
 }
 
 .header-add-button {
@@ -1017,8 +1024,18 @@ button {
 */
 
 @media (max-width: 980px) {
+  .header {
+    padding: 24px 28px 16px;
+    column-gap: 28px;
+  }
+
+  .header-clock {
+    font-size: 34px;
+  }
+
   .main {
     grid-template-columns: 1fr;
+    padding: 0 28px 28px;
   }
 
   .nownext {
@@ -1036,7 +1053,8 @@ button {
   .header {
     padding: 18px 16px 10px;
     flex-wrap: wrap;
-    gap: 6px;
+    column-gap: 22px;
+    row-gap: 6px;
   }
 
   .header-greeting h1 {

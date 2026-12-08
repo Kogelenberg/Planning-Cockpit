@@ -344,12 +344,17 @@ wilt). Wat de app doet:
   automatisch verplaatsen om 18:00.
 - Staat de dienst ooit uit, of komt de Mac uit slaapstand, dan herstelt de app de
   verbinding vanzelf. Beeld › Opnieuw laden (Cmd+R) probeert het handmatig.
-- `./maak-app.sh` vraagt ook of de dienst bij het inloggen automatisch mag starten
-  (een LaunchAgent in `~/Library/LaunchAgents`, label
-  `nl.vankogelenberg.planningcockpit`). Zo draait het automatisch verplaatsen ook
-  als de app niet open staat. Uitzetten: `launchctl bootout gui/$(id -u)/nl.vankogelenberg.planningcockpit`
-  en het `.plist`-bestand verwijderen. Met `./maak-app.sh --autostart` wordt het
-  zonder vraag aangezet.
+- **Automatisch starten** wordt door `./maak-app.sh` (en bij elke `./update.sh`)
+  vanzelf ingesteld, zodat het automatisch verplaatsen om 18:00 ook werkt als de
+  app niet openstaat. Het is een LaunchAgent (`./autostart.sh`, label
+  `nl.vankogelenberg.planningcockpit`) die bij het inloggen en daarna elke 10
+  minuten de app onzichtbaar op de achtergrond laat controleren of de dienst
+  draait, en hem zo nodig start. De dienst start dus via de app en niet via een
+  los launchd-script: macOS weigert zo'n script de toegang tot Bureaublad,
+  Documenten en Downloads (`Operation not permitted`), de app krijgt daar eenmalig
+  toestemming voor (macOS vraagt het bij de eerste keer openen; klik op OK).
+  Uitzetten: `./autostart.sh --uit` (de dienst die al draait blijft doorlopen).
+  Logs: `~/Library/Logs/PlanningCockpit-autostart.log`.
 - De app is alleen een venster rond de cockpit; de cockpit zelf (en dus elke
   update) komt gewoon uit deze map. `./update.sh` vernieuwt de app automatisch
   als hij al geïnstalleerd is.

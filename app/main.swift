@@ -72,6 +72,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         projectDir = readProjectDir()
         if let dir = projectDir { port = readPort(projectDir: dir) }
 
+        // Achtergrondmodus (gebruikt door de autostart bij het inloggen): zonder
+        // venster of Dock-icoon alleen zorgen dat de dienst draait, en dan weer
+        // afsluiten. De dienst start hierdoor vanuit deze app, en die heeft van
+        // macOS toegang tot de cockpit-map (ook Bureaublad/Documenten); een
+        // gewoon launchd-script krijgt die toegang niet.
+        if CommandLine.arguments.contains("--background") {
+            NSApp.setActivationPolicy(.accessory)
+            backgroundCheck()
+            return
+        }
+
         buildMenu()
         buildWindow()
 
@@ -168,6 +179,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.tick() }
                 }
+            }
+        }
+    }
+
+    func backgroundCheck() {
+        guard projectDir != nil else { NSApp.terminate(nil); return }
+        serverIsUp { [weak self] up in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if up { NSApp.terminate(nil); return }
+                self.startServer()
+                self.attempts = 1
+                self.waitThenQuit()
+            }
+        }
+    }
+
+    func waitThenQuit() {
+        serverIsUp { [weak self] up in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.attempts += 1
+                if up || self.attempts > 90 { NSApp.terminate(nil); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.waitThenQuit() }
             }
         }
     }

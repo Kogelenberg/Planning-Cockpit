@@ -21,6 +21,16 @@ fi
 # in PATH stond.
 export PATH="$(pwd)/.runtime/node/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"
 
+# Draait de dienst al? Dan is er niets te doen (ook niet als de autostart
+# hem elke 10 minuten opnieuw aanroept). Alleen een proces dat echt de
+# cockpit is telt, zodat een verouderd pid-bestand geen herstart blokkeert.
+if [ -f data/server.pid ]; then
+  RUNNING_PID="$(cat data/server.pid 2>/dev/null)"
+  if [ -n "$RUNNING_PID" ] && ps -p "$RUNNING_PID" -o command= 2>/dev/null | grep -q "src/index.js"; then
+    exit 0
+  fi
+fi
+
 if [ ! -d "web/dist" ]; then
   echo "Frontend nog niet gebouwd, bezig met bouwen..."
   npm run build

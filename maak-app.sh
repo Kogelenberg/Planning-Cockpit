@@ -5,7 +5,8 @@
 # het Dock); de app start de achtergronddienst zelf als die nog niet draait.
 #
 # Gebruik: open Terminal, ga naar deze map en typ: ./maak-app.sh
-# Opnieuw draaien is veilig: de app wordt dan gewoon vernieuwd.
+# Opnieuw draaien is veilig: de app wordt dan gewoon vernieuwd. De dienst wordt
+# ook ingesteld om bij het inloggen vanzelf te starten (zie ./autostart.sh).
 set -e
 cd "$(dirname "$0")"
 PROJECT="$(pwd)"
@@ -18,8 +19,6 @@ APP_NAME="Planning Cockpit"
 DEST_DIR="$HOME/Applications"
 APP="$DEST_DIR/$APP_NAME.app"
 BUNDLE_ID="nl.vankogelenberg.planningcockpit"
-AGENT_LABEL="$BUNDLE_ID"
-AGENT_PLIST="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 
 if [ ! -x app/bin/PlanningCockpit ] || [ ! -f app/icon.icns ]; then
   echo "De app-bestanden ontbreken (app/bin/PlanningCockpit of app/icon.icns)."
@@ -79,53 +78,20 @@ if [ "$QUIET" = "1" ]; then
 fi
 
 echo "Stap 3/3: automatisch starten bij inloggen..."
-echo ""
-echo "Het automatisch verplaatsen om 18:00 werkt alleen als de cockpit-dienst draait."
-echo "Laat je de dienst bij het inloggen vanzelf starten, dan hoef je daar nooit aan"
-echo "te denken, ook als je de app niet open hebt."
-# Zonder toetsenbord-invoer (bv. vanuit een script) wordt niets automatisch
-# geïnstalleerd, tenzij je ./maak-app.sh --autostart gebruikt.
-ANSWER="n"
-if [ "$1" = "--autostart" ]; then
-  ANSWER="j"
-elif [ -t 0 ]; then
-  read -r -p "Dienst automatisch starten bij inloggen? (j/n) [j]: " ANSWER || true
-  [ -z "$ANSWER" ] && ANSWER="j"
+if [ "$1" = "--geen-autostart" ]; then
+  echo "Overgeslagen (op verzoek)."
+else
+  # Zo werkt het automatisch verplaatsen om 18:00 ook als de app niet openstaat.
+  ./autostart.sh || true
 fi
-case "$ANSWER" in
-  n|N|nee|Nee)
-    echo "Overgeslagen. De app start de dienst wel zelf zodra je hem opent."
-    ;;
-  *)
-    mkdir -p "$HOME/Library/LaunchAgents" "$PROJECT/logs"
-    cat > "$AGENT_PLIST" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$AGENT_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>$PROJECT/start.sh</string>
-  </array>
-  <key>WorkingDirectory</key><string>$PROJECT</string>
-  <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>$PROJECT/logs/out.log</string>
-  <key>StandardErrorPath</key><string>$PROJECT/logs/err.log</string>
-</dict>
-</plist>
-PLIST
-    # Opnieuw laden mag; draait de dienst al, dan stopt de nieuwe start vanzelf
-    # (er mag er maar één tegelijk draaien) en blijft de bestaande doorlopen.
-    launchctl bootout "gui/$(id -u)/$AGENT_LABEL" >/dev/null 2>&1 || true
-    launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST" >/dev/null 2>&1 || true
-    echo "Aan: de dienst start voortaan vanzelf bij inloggen."
-    ;;
-esac
+
+# De app één keer openen: dan vraagt macOS meteen (en nu zij erbij is) om toestemming
+# om bestanden in de map van de cockpit te gebruiken. Klik daar op OK / Sta toe.
+open "$APP" >/dev/null 2>&1 || true
 
 echo ""
 echo "Klaar! \"$APP_NAME\" staat in $DEST_DIR."
-echo "Open hem met Finder > Programma's (of de map Programma's in je persoonlijke map),"
-echo "en sleep hem naar het Dock als je hem daar wilt houden."
-open -R "$APP" >/dev/null 2>&1 || true
+echo "Vraagt macOS of \"$APP_NAME\" bestanden mag gebruiken (map Bureaublad, Documenten"
+echo "of Downloads)? Klik dan op OK. Anders kan de dienst niet automatisch starten."
+echo "Je vindt hem in de map Programma's in je persoonlijke map; sleep hem naar het Dock"
+echo "als je hem daar wilt houden."

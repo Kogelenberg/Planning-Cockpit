@@ -8,7 +8,6 @@ import { DayList } from './components/DayList';
 import { DetailPanel } from './components/DetailPanel';
 import { AddEventModal } from './components/AddEventModal';
 import { FollowUps } from './components/FollowUps';
-import { SyncStatus } from './components/SyncStatus';
 import { findCurrentEvent, findUpcomingEvents, isOnDay } from './dateUtils';
 import { isDone, withDoneMark } from './eventUtils';
 
@@ -119,8 +118,14 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header now={now} onAddEvent={() => setIsAddOpen(true)} />
-      <main className="main">
+      <Header
+        now={now}
+        onAddEvent={() => setIsAddOpen(true)}
+        lastUpdated={state.lastUpdated}
+        hasError={Boolean(state.lastError)}
+        connected={connected}
+      />
+      <main className={`main ${followUps.length > 0 ? 'has-side' : ''}`}>
         <div className="main-column main-column-primary">
           <NowNext
             current={currentEvent}
@@ -147,15 +152,14 @@ export default function App() {
             />
           </section>
         </div>
-        <div className="main-column main-column-secondary">
-          {followUps.length > 0 && (
+        {followUps.length > 0 && (
+          <div className="main-column main-column-secondary">
             <section className="panel followups-panel">
               <h2 className="panel-title">Nog te bellen</h2>
               <FollowUps events={followUps} onSelect={(e) => setSelectedEventId(e.id)} />
             </section>
-          )}
-          <SyncStatus lastUpdated={state.lastUpdated} hasError={Boolean(state.lastError)} connected={connected} now={now} />
-        </div>
+          </div>
+        )}
       </main>
       <DetailPanel
         event={selectedEvent}

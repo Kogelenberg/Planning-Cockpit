@@ -1,6 +1,6 @@
 import Cocoa
 
-// Tekent het app-icoon (indigo vlak met een witte klok-ring) en schrijft er een
+// Tekent het app-icoon (Brecs-groen vlak met een witte klok-ring) en schrijft er een
 // .iconset van. Gebruik: swift make-icon.swift <map.iconset>
 // (build.sh doet dit en maakt er icon.icns van.)
 
@@ -16,8 +16,8 @@ func render(size: Int) -> Data {
     let body = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
 
     let gradient = NSGradient(
-        starting: NSColor(calibratedRed: 0.40, green: 0.36, blue: 0.95, alpha: 1),
-        ending: NSColor(calibratedRed: 0.29, green: 0.25, blue: 0.82, alpha: 1))!
+        starting: NSColor(calibratedRed: 0.137, green: 0.365, blue: 0.255, alpha: 1),   // #235D41
+        ending: NSColor(calibratedRed: 0.008, green: 0.349, blue: 0.184, alpha: 1))!    // #02592F
     gradient.draw(in: body, angle: -90)
 
     // Witte ring

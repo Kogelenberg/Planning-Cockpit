@@ -49,7 +49,7 @@ func statusPage(title: String, detail: String, spinner: Bool) -> String {
       h1 { font-size:18px; font-weight:600; margin:16px 0 8px; }
       p { font-size:14px; line-height:1.5; opacity:.7; margin:0; }
       .spin { width:28px; height:28px; margin:0 auto; border-radius:50%;
-              border:3px solid rgba(79,70,229,.2); border-top-color:#4f46e5; animation:s 0.9s linear infinite; }
+              border:3px solid rgba(35,93,65,.2); border-top-color:#235d41; animation:s 0.9s linear infinite; }
       @keyframes s { to { transform:rotate(360deg); } }
     </style></head><body><div class="box">\(spin)<h1>\(title)</h1><p>\(detail)</p></div></body></html>
     """

@@ -1,17 +1,20 @@
 :root {
-  --bg: #f5f6f8;
+  /* Brecs huisstijl (zie de skill brecs-huisstijl): logogroen #02592F, accentgroen
+     #235D41, tekst #1A1A1A, lijnen #C3D3C9, arcering #EAF2EC, beeldmerk #ECEBE6. */
+  --bg: #f6f6f3;
   --bg-alt: #ffffff;
   --surface: #ffffff;
-  --surface-strong: #eef0f3;
-  --border: #e2e4e9;
-  --text-primary: #14161a;
-  --text-secondary: #5b606b;
-  --text-tertiary: #8a8f99;
+  --surface-strong: #eaf2ec;
+  --border: #d5e0d9;
+  --text-primary: #1a1a1a;
+  --text-secondary: #5f5f58;
+  --text-tertiary: #77776e;
 
-  --accent: #4f46e5;
-  --accent-rgb: 79, 70, 229;
-  --accent-soft: rgba(79, 70, 229, 0.1);
-  --accent-soft-strong: rgba(79, 70, 229, 0.3);
+  --brand: #02592f;
+  --accent: #235d41;
+  --accent-rgb: 35, 93, 65;
+  --accent-soft: rgba(35, 93, 65, 0.1);
+  --accent-soft-strong: rgba(35, 93, 65, 0.3);
 
   --call: #b45309;
   --call-rgb: 180, 83, 9;
@@ -20,7 +23,7 @@
   --external-rgb: 15, 118, 110;
   --external-soft: #ccfbf1;
   --internal: #52525b;
-  --internal-soft: #eef0f3;
+  --internal-soft: #eceae6;
 
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
 
@@ -44,7 +47,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  /* Huisstijl: Myriad Pro, met Arial als reserve (zoals in alle Brecs-documenten). */
+  font-family: 'Myriad Pro', Arial, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -80,6 +84,7 @@ button {
 
 .header-greeting h1 {
   margin: 0;
+  color: var(--brand);
   font-size: 34px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -97,6 +102,17 @@ button {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
   color: var(--text-primary);
+}
+
+.header-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.header-time .sync-status {
+  padding: 0 2px;
 }
 
 .header-right {
@@ -134,13 +150,19 @@ button {
 .main {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 300px;
+  grid-template-columns: 1fr;
   gap: 24px;
   max-width: 1140px;
   width: 100%;
   margin: 0 auto;
   padding: 0 40px 32px;
   min-height: 0;
+}
+
+/* De zijkolom ("Nog te bellen") bestaat alleen als er iets in staat; anders neemt
+   de hoofdkolom de hele breedte. */
+.main.has-side {
+  grid-template-columns: 1fr 300px;
 }
 
 .main-column {
@@ -1033,7 +1055,8 @@ button {
     font-size: 34px;
   }
 
-  .main {
+  .main,
+  .main.has-side {
     grid-template-columns: 1fr;
     padding: 0 28px 28px;
   }

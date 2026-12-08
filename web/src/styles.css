@@ -258,6 +258,8 @@ button {
   text-align: left;
   flex: 1;
   min-width: 0;
+  /* Safari/WebKit laat een knop anders met zijn tekst meegroeien, ook buiten het kaartje. */
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   cursor: pointer;
@@ -277,6 +279,7 @@ button {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  width: 100%;
 }
 
 .nownext-note {
@@ -295,12 +298,17 @@ button {
 }
 
 .nownext-title {
+  max-width: 100%;
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Een lange titel mag over twee regels lopen i.p.v. direct afgekapt te worden. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .nownext-empty {

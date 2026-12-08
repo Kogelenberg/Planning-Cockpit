@@ -326,6 +326,43 @@ Dit lost geen structureel probleem op, alleen de vertraging door slaapstand;
 als de agenda ooit wél structureel niet ververst, check dan `logs/`
 (`lastError` in `/api/state` toont de laatste fout) of herstart de dienst.
 
+### Als Mac-app (geen localhost-pagina in de browser)
+
+Met één commando wordt Planning Cockpit een gewone Mac-app, met eigen icoon en
+eigen venster (geen adresbalk, geen browsertabblad):
+
+```bash
+./maak-app.sh
+```
+
+Dat zet "Planning Cockpit" in `~/Applications` (sleep hem naar het Dock als je
+wilt). Wat de app doet:
+
+- Opent de cockpit in een eigen venster. Staat de achtergronddienst nog niet aan,
+  dan start de app die zelf (met `start.sh`), en wacht tot hij klaar is.
+- Sluit je de app, dan blijft de dienst gewoon draaien — nodig voor het
+  automatisch verplaatsen om 18:00.
+- Staat de dienst ooit uit, of komt de Mac uit slaapstand, dan herstelt de app de
+  verbinding vanzelf. Beeld › Opnieuw laden (Cmd+R) probeert het handmatig.
+- `./maak-app.sh` vraagt ook of de dienst bij het inloggen automatisch mag starten
+  (een LaunchAgent in `~/Library/LaunchAgents`, label
+  `nl.vankogelenberg.planningcockpit`). Zo draait het automatisch verplaatsen ook
+  als de app niet open staat. Uitzetten: `launchctl bootout gui/$(id -u)/nl.vankogelenberg.planningcockpit`
+  en het `.plist`-bestand verwijderen. Met `./maak-app.sh --autostart` wordt het
+  zonder vraag aangezet.
+- De app is alleen een venster rond de cockpit; de cockpit zelf (en dus elke
+  update) komt gewoon uit deze map. `./update.sh` vernieuwt de app automatisch
+  als hij al geïnstalleerd is.
+
+De app is een klein Swift-programma (`app/main.swift`) rond een `WKWebView`. Het
+gecompileerde resultaat (`app/bin/PlanningCockpit`, werkt op Apple Silicon én
+Intel, plus `app/icon.icns`) staat in git, zodat er op de andere Mac niets
+gecompileerd hoeft te worden. Na een wijziging in `app/main.swift`:
+`./app/build.sh` en de twee bestanden mee committen. De app wordt lokaal
+gemaakt en ondertekend (ad-hoc), dus macOS geeft geen "onbekende ontwikkelaar"-
+waarschuwing, zolang je hem met `./maak-app.sh` maakt en niet als gedownload
+bestand rondstuurt.
+
 ### Altijd actief houden (ook na herstart / uitloggen)
 
 Er staat een kant-en-klaar LaunchAgent-bestand klaar:

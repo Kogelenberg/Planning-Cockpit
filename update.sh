@@ -60,6 +60,12 @@ if ! pgrep -f "node src/index.js" > /dev/null 2>&1; then
   disown
 fi
 
+# Staat de Mac-app al op deze Mac (gemaakt met ./maak-app.sh)? Dan vernieuwen we
+# hem hier stilletjes mee, zodat hij altijd bij de nieuwste versie hoort.
+if [ -d "$HOME/Applications/Planning Cockpit.app" ] && [ -x ./maak-app.sh ]; then
+  ./maak-app.sh --quiet > /dev/null 2>&1 || true
+fi
+
 sleep 1
 echo ""
 echo "Klaar! Planning Cockpit draait weer op http://localhost:4173 met de nieuwste versie van GitHub."
